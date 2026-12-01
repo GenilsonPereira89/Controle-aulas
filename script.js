@@ -3,8 +3,7 @@
    Integração com Google Sheets + Apps Script
 ====================================== */
 
-const URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbw2Q1bLYUfMWLSWNDJ4boV3_EbTx96oq2Kpfi6ua5nD-f-ZXN8YwotyXrAI2p375_cHmA/exec";
-
+const URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbw2Q1bLYUfMWLSWNDJ4boV3_EbTx96oq2Kpfi6ua5nD-f-ZXN8YwotyXrAI2p375_cHmA/exec"
 let alunos = [];
 let aulas = [];
 let pacotes = [];
