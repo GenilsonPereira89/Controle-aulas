@@ -1,0 +1,911 @@
+/* ======================================
+   CONTROLE DE AULAS
+   Integração com Google Sheets + Apps Script
+====================================== */
+
+const URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbw2Q1bLYUfMWLSWNDJ4boV3_EbTx96oq2Kpfi6ua5nD-f-ZXN8YwotyXrAI2p375_cHmA/exec";
+
+let alunos = [];
+let aulas = [];
+let pacotes = [];
+
+let tipoLancamento = "aula";
+let relatorioAtual = null;
+
+/* ======================================
+   FUNÇÕES GERAIS E DATAS
+====================================== */
+
+function moeda(valor) {
+  return Number(valor || 0).toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL"
+  });
+}
+
+function escapar(texto) {
+  return String(texto ?? "").replace(/[&<>"']/g, caractere => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[caractere]);
+}
+
+function corrigirData(data) {
+  if (!data) return null;
+  const partes = String(data).split("-");
+  if (partes.length !== 3) return null;
+  const d = new Date(
+    Number(partes[0]),
+    Number(partes[1]) - 1,
+    Number(partes[2])
+  );
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function formatarData(data) {
+  if (!data) return "-";
+  const partes = String(data).split("-");
+  if (partes.length !== 3) return data;
+  return `${partes[2]}/${partes[1]}/${partes[0]}`;
+}
+
+function chaveMes(data) {
+  const d = corrigirData(data);
+  if (!d) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function chaveMesAtual() {
+  const hoje = new Date();
+  return `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function nomeMes(numero) {
+  const meses = [
+    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
+  ];
+  return meses[numero];
+}
+
+function nomeDia(numero) {
+  const dias = [
+    "Domingo", "Segunda-feira", "Terça-feira",
+    "Quarta-feira", "Quinta-feira", "Sexta-feira", "Sábado"
+  ];
+  return dias[numero];
+}
+
+function nomeAluno(id) {
+  const aluno = alunos.find(a => String(a.id) === String(id));
+  return aluno ? aluno.nome : "Aluno não encontrado";
+}
+
+function dataHojeISO() {
+  const agora = new Date();
+  const ano = agora.getFullYear();
+  const mes = String(agora.getMonth() + 1).padStart(2, "0");
+  const dia = String(agora.getDate()).padStart(2, "0");
+  return `${ano}-${mes}-${dia}`;
+}
+
+function mostrarNotificacao(mensagem, tipo = "") {
+  const notificacao = document.createElement("div");
+  notificacao.className = "notificacao " + tipo;
+  notificacao.textContent = mensagem;
+  document.body.appendChild(notificacao);
+
+  setTimeout(() => {
+    notificacao.style.opacity = "0";
+    notificacao.style.transform = "translateY(-10px)";
+  }, 2500);
+
+  setTimeout(() => {
+    notificacao.remove();
+  }, 3000);
+}
+
+/* ======================================
+   COMUNICAÇÃO COM GOOGLE SHEETS
+====================================== */
+
+async function chamarAPI(dados) {
+  const resposta = await fetch(URL_APPS_SCRIPT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/plain;charset=utf-8"
+    },
+    body: JSON.stringify(dados)
+  });
+
+  const texto = await resposta.text();
+  try {
+    return JSON.parse(texto);
+  } catch (erro) {
+    console.error(texto);
+    throw new Error("Resposta inválida do servidor.");
+  }
+}
+
+async function carregarTudo() {
+  const carregando = document.getElementById("carregando");
+  try {
+    if (carregando) carregando.style.display = "block";
+
+    const resposta = await fetch(URL_APPS_SCRIPT + "?acao=listar");
+    if (!resposta.ok) throw new Error("Erro ao acessar a planilha.");
+
+    const dados = await resposta.json();
+    alunos = Array.isArray(dados.alunos) ? dados.alunos : [];
+    aulas = Array.isArray(dados.aulas) ? dados.aulas : [];
+    pacotes = Array.isArray(dados.pacotes) ? dados.pacotes : [];
+
+    atualizarTela();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao("Erro ao carregar dados da planilha.", "erro");
+  } finally {
+    if (carregando) carregando.style.display = "none";
+  }
+}
+
+/* ======================================
+   CABEÇALHO
+====================================== */
+
+function atualizarData() {
+  const hoje = new Date();
+
+  document.getElementById("dia-semana-hoje").textContent =
+    hoje.toLocaleDateString("pt-BR", { weekday: "long" });
+
+  document.getElementById("data-hoje").textContent =
+    hoje.toLocaleDateString("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric"
+    });
+
+  document.getElementById("mes-ano-hoje").textContent =
+    hoje.toLocaleDateString("pt-BR", {
+      month: "long",
+      year: "numeric"
+    });
+}
+
+/* ======================================
+   NAVEGAÇÃO
+====================================== */
+
+document.querySelectorAll(".menu-btn").forEach(botao => {
+  botao.addEventListener("click", () => {
+    document.querySelectorAll(".menu-btn").forEach(b => b.classList.remove("ativo"));
+    document.querySelectorAll(".pagina").forEach(pagina => pagina.classList.remove("ativa"));
+
+    botao.classList.add("ativo");
+    document.getElementById("pagina-" + botao.dataset.pagina).classList.add("ativa");
+
+    atualizarTela();
+  });
+});
+
+/* ======================================
+   RESUMO (SOMENTE MÊS VIGENTE)
+====================================== */
+
+function atualizarResumo() {
+  const mesAtual = chaveMesAtual();
+
+  document.getElementById("totalAlunos").textContent = alunos.length;
+
+  const aulasMesVigente = aulas.filter(a => chaveMes(a.data) === mesAtual);
+  const pacotesMesVigente = pacotes.filter(p => chaveMes(p.inicio) === mesAtual);
+
+  document.getElementById("totalAulas").textContent = aulasMesVigente.length;
+
+  const somaAulas = aulasMesVigente.reduce(
+    (soma, aula) => soma + Number(aula.valor || 0), 0
+  );
+
+  const somaPacotes = pacotesMesVigente.reduce(
+    (soma, pacote) => soma + Number(pacote.valor || 0), 0
+  );
+
+  document.getElementById("totalValores").textContent =
+    moeda(somaAulas + somaPacotes);
+}
+
+/* ======================================
+   CADASTRO DE ALUNOS
+====================================== */
+
+const formAluno = document.getElementById("formAluno");
+const btnSalvarAluno = document.getElementById("btnSalvarAluno");
+
+formAluno.addEventListener("submit", async function(e) {
+  e.preventDefault();
+
+  const id = document.getElementById("alunoId").value;
+  const nome = document.getElementById("nomeAluno").value.trim();
+
+  if (!nome) return;
+
+  try {
+    btnSalvarAluno.disabled = true;
+
+    const resultado = await chamarAPI({
+      acao: id ? "editar" : "adicionar",
+      entidade: "aluno",
+      id: id || undefined,
+      nome
+    });
+
+    if (!resultado.sucesso) {
+      throw new Error(resultado.mensagem || "Erro ao salvar aluno.");
+    }
+
+    mostrarNotificacao(id ? "Aluno atualizado!" : "Aluno salvo com sucesso!");
+    cancelarEdicaoAluno();
+    await carregarTudo();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao(erro.message, "erro");
+  } finally {
+    btnSalvarAluno.disabled = false;
+  }
+});
+
+function editarAluno(id) {
+  const aluno = alunos.find(a => String(a.id) === String(id));
+  if (!aluno) return;
+
+  document.getElementById("alunoId").value = aluno.id;
+  document.getElementById("nomeAluno").value = aluno.nome;
+  document.getElementById("tituloAluno").textContent = "Editar aluno";
+  document.getElementById("btnSalvarAluno").textContent = "💾 Atualizar aluno";
+  document.getElementById("btnCancelarAluno").hidden = false;
+  document.getElementById("nomeAluno").focus();
+}
+
+function cancelarEdicaoAluno() {
+  formAluno.reset();
+  document.getElementById("alunoId").value = "";
+  document.getElementById("tituloAluno").textContent = "Cadastrar aluno";
+  document.getElementById("btnSalvarAluno").textContent = "💾 Salvar aluno";
+  document.getElementById("btnCancelarAluno").hidden = true;
+}
+
+document.getElementById("btnCancelarAluno")
+  .addEventListener("click", cancelarEdicaoAluno);
+
+async function excluirAluno(id) {
+  const possuiHistorico =
+    aulas.some(a => String(a.alunoId) === String(id)) ||
+    pacotes.some(p => String(p.alunoId) === String(id));
+
+  if (possuiHistorico) {
+    alert(
+      "Este aluno possui lançamentos registrados. " +
+      "Não é possível excluí-lo para preservar seu histórico."
+    );
+    return;
+  }
+
+  if (!confirm("Deseja realmente excluir este aluno?")) return;
+
+  try {
+    const resultado = await chamarAPI({
+      acao: "excluir",
+      entidade: "aluno",
+      id
+    });
+
+    if (!resultado.sucesso) {
+      throw new Error(resultado.mensagem || "Erro ao excluir aluno.");
+    }
+
+    mostrarNotificacao("Aluno excluído!");
+    await carregarTudo();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao(erro.message, "erro");
+  }
+}
+
+function renderizarAlunos() {
+  const lista = document.getElementById("listaAlunos");
+
+  if (!alunos.length) {
+    lista.innerHTML = '<div class="vazio">Nenhum aluno cadastrado.</div>';
+    return;
+  }
+
+  lista.innerHTML = alunos
+    .slice()
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"))
+    .map(aluno => `
+      <div class="item-lista">
+        <div class="item-info">
+          <strong>👤 ${escapar(aluno.nome)}</strong>
+          <span>Aluno cadastrado</span>
+        </div>
+
+        <div class="item-acoes">
+          <button class="btn-editar" onclick="editarAluno('${aluno.id}')">
+            ✏️ Editar
+          </button>
+          <button class="btn-excluir" onclick="excluirAluno('${aluno.id}')">
+            🗑️ Excluir
+          </button>
+        </div>
+      </div>
+    `).join("");
+}
+
+/* ======================================
+   ATUALIZAR SELETORES DE ALUNOS
+====================================== */
+
+function atualizarSeletores() {
+  const campos = [
+    document.getElementById("alunoAula"),
+    document.getElementById("alunoPacote"),
+    document.getElementById("alunoRelatorio")
+  ];
+
+  campos.forEach(campo => {
+    const valorAtual = campo.value;
+    campo.innerHTML = '<option value="">Selecione o aluno</option>';
+
+    alunos
+      .slice()
+      .sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"))
+      .forEach(aluno => {
+        const opcao = document.createElement("option");
+        opcao.value = aluno.id;
+        opcao.textContent = aluno.nome;
+        campo.appendChild(opcao);
+      });
+
+    if (alunos.some(a => String(a.id) === String(valorAtual))) {
+      campo.value = valorAtual;
+    }
+  });
+}
+
+/* ======================================
+   TIPO DE LANÇAMENTO
+====================================== */
+
+function selecionarTipoLancamento(tipo) {
+  tipoLancamento = tipo;
+
+  document.querySelectorAll(".tipo-btn").forEach(b => {
+    b.classList.toggle("ativo", b.dataset.tipo === tipo);
+  });
+
+  document.getElementById("formAula").hidden = tipo !== "aula";
+  document.getElementById("formPacote").hidden = tipo !== "pacote";
+}
+
+document.querySelectorAll(".tipo-btn").forEach(botao => {
+  botao.addEventListener("click", () => {
+    cancelarEdicaoAula();
+    cancelarEdicaoPacote();
+    selecionarTipoLancamento(botao.dataset.tipo);
+  });
+});
+
+/* ======================================
+   LANÇAR / EDITAR AULA AVULSA
+====================================== */
+
+document.getElementById("dataAula").value = dataHojeISO();
+
+const formAula = document.getElementById("formAula");
+const btnSalvarAula = document.getElementById("btnSalvarAula");
+
+formAula.addEventListener("submit", async function(e) {
+  e.preventDefault();
+
+  const id = document.getElementById("aulaId").value;
+  const alunoId = document.getElementById("alunoAula").value;
+  const data = document.getElementById("dataAula").value;
+  const hora = document.getElementById("horaAula").value;
+  const valor = Number(document.getElementById("valorAula").value);
+  const observacao = document.getElementById("obsAula").value.trim();
+
+  if (!alunoId) {
+    mostrarNotificacao("Selecione um aluno.", "erro");
+    return;
+  }
+
+  if (isNaN(valor) || valor <= 0) {
+    mostrarNotificacao("Informe um valor válido para a aula.", "erro");
+    return;
+  }
+
+  try {
+    btnSalvarAula.disabled = true;
+
+    const resultado = await chamarAPI({
+      acao: id ? "editar" : "adicionar",
+      entidade: "aula",
+      id: id || undefined,
+      alunoId,
+      data,
+      hora,
+      valor,
+      observacao
+    });
+
+    if (!resultado.sucesso) {
+      throw new Error(resultado.mensagem || "Erro ao salvar aula.");
+    }
+
+    mostrarNotificacao(id ? "Aula atualizada!" : "Aula registrada com sucesso!");
+    cancelarEdicaoAula();
+    await carregarTudo();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao(erro.message, "erro");
+  } finally {
+    btnSalvarAula.disabled = false;
+  }
+});
+
+function editarAula(id) {
+  const aula = aulas.find(a => String(a.id) === String(id));
+  if (!aula) return;
+
+  selecionarTipoLancamento("aula");
+  document.getElementById("aulaId").value = aula.id;
+  document.getElementById("alunoAula").value = aula.alunoId;
+  document.getElementById("dataAula").value = aula.data;
+  document.getElementById("horaAula").value = aula.hora;
+  document.getElementById("valorAula").value = aula.valor;
+  document.getElementById("obsAula").value = aula.observacao || "";
+
+  document.getElementById("tituloLancamento").textContent = "Editar aula";
+  btnSalvarAula.textContent = "💾 Atualizar aula";
+  document.getElementById("btnCancelarAula").hidden = false;
+
+  document.getElementById("boxFormLancamento").scrollIntoView({ behavior: "smooth" });
+}
+
+function cancelarEdicaoAula() {
+  formAula.reset();
+  document.getElementById("aulaId").value = "";
+  document.getElementById("dataAula").value = dataHojeISO();
+  document.getElementById("tituloLancamento").textContent = "Novo lançamento";
+  btnSalvarAula.textContent = "💾 Salvar aula";
+  document.getElementById("btnCancelarAula").hidden = true;
+}
+
+document.getElementById("btnCancelarAula")
+  .addEventListener("click", cancelarEdicaoAula);
+
+/* ======================================
+   CADASTRAR / EDITAR PACOTE
+====================================== */
+
+const formPacote = document.getElementById("formPacote");
+const btnSalvarPacote = document.getElementById("btnSalvarPacote");
+
+formPacote.addEventListener("submit", async function(e) {
+  e.preventDefault();
+
+  const id = document.getElementById("pacoteId").value;
+  const alunoId = document.getElementById("alunoPacote").value;
+  const inicio = document.getElementById("inicioPacote").value;
+  const fim = document.getElementById("fimPacote").value;
+  const valor = Number(document.getElementById("valorPacote").value);
+  const observacao = document.getElementById("obsPacote").value.trim();
+
+  if (!alunoId) {
+    mostrarNotificacao("Selecione um aluno.", "erro");
+    return;
+  }
+
+  if (fim < inicio) {
+    mostrarNotificacao("A data final não pode ser anterior à inicial.", "erro");
+    return;
+  }
+
+  if (isNaN(valor) || valor <= 0) {
+    mostrarNotificacao("Informe um valor válido para o pacote.", "erro");
+    return;
+  }
+
+  try {
+    btnSalvarPacote.disabled = true;
+
+    const resultado = await chamarAPI({
+      acao: id ? "editar" : "adicionar",
+      entidade: "pacote",
+      id: id || undefined,
+      alunoId,
+      inicio,
+      fim,
+      valor,
+      observacao
+    });
+
+    if (!resultado.sucesso) {
+      throw new Error(resultado.mensagem || "Erro ao salvar pacote.");
+    }
+
+    mostrarNotificacao(id ? "Pacote atualizado!" : "Pacote cadastrado com sucesso!");
+    cancelarEdicaoPacote();
+    await carregarTudo();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao(erro.message, "erro");
+  } finally {
+    btnSalvarPacote.disabled = false;
+  }
+});
+
+function editarPacote(id) {
+  const pacote = pacotes.find(p => String(p.id) === String(id));
+  if (!pacote) return;
+
+  selecionarTipoLancamento("pacote");
+  document.getElementById("pacoteId").value = pacote.id;
+  document.getElementById("alunoPacote").value = pacote.alunoId;
+  document.getElementById("inicioPacote").value = pacote.inicio;
+  document.getElementById("fimPacote").value = pacote.fim;
+  document.getElementById("valorPacote").value = pacote.valor;
+  document.getElementById("obsPacote").value = pacote.observacao || "";
+
+  document.getElementById("tituloLancamento").textContent = "Editar pacote";
+  btnSalvarPacote.textContent = "💾 Atualizar pacote";
+  document.getElementById("btnCancelarPacote").hidden = false;
+
+  document.getElementById("boxFormLancamento").scrollIntoView({ behavior: "smooth" });
+}
+
+function cancelarEdicaoPacote() {
+  formPacote.reset();
+  document.getElementById("pacoteId").value = "";
+  document.getElementById("tituloLancamento").textContent = "Novo lançamento";
+  btnSalvarPacote.textContent = "💾 Salvar pacote";
+  document.getElementById("btnCancelarPacote").hidden = true;
+}
+
+document.getElementById("btnCancelarPacote")
+  .addEventListener("click", cancelarEdicaoPacote);
+
+async function excluirLancamento(entidade, id) {
+  if (!confirm("Deseja realmente excluir este lançamento?")) return;
+
+  try {
+    const resultado = await chamarAPI({
+      acao: "excluir",
+      entidade,
+      id
+    });
+
+    if (!resultado.sucesso) {
+      throw new Error(resultado.mensagem || "Erro ao excluir.");
+    }
+
+    mostrarNotificacao("Lançamento excluído!");
+    await carregarTudo();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao(erro.message, "erro");
+  }
+}
+
+/* ======================================
+   LANÇAMENTOS AGRUPADOS POR MÊS / ANO
+====================================== */
+
+function renderizarLancamentosPorMes() {
+  const container = document.getElementById("timelineLancamentos");
+  container.innerHTML = "";
+
+  const todosRegistros = [
+    ...aulas.map(a => ({
+      ...a,
+      entidade: "aula",
+      tipoLabel: "Aula avulsa",
+      dataReferencia: a.data
+    })),
+    ...pacotes.map(p => ({
+      ...p,
+      entidade: "pacote",
+      tipoLabel: "Pacote",
+      dataReferencia: p.inicio
+    }))
+  ];
+
+  if (!todosRegistros.length) {
+    container.innerHTML = `
+      <div class="lista-container">
+        <div class="vazio">Nenhum lançamento realizado ainda.</div>
+      </div>
+    `;
+    return;
+  }
+
+  // Agrupar por YYYY-MM
+  const gruposMes = {};
+  todosRegistros.forEach(reg => {
+    const chave = chaveMes(reg.dataReferencia);
+    if (!chave) return;
+    if (!gruposMes[chave]) gruposMes[chave] = [];
+    gruposMes[chave].push(reg);
+  });
+
+  const mesesOrdenados = Object.keys(gruposMes).sort().reverse();
+  const mesVigente = chaveMesAtual();
+
+  mesesOrdenados.forEach((mesChave, indice) => {
+    const listaMes = gruposMes[mesChave].sort((a, b) =>
+      String(a.dataReferencia).localeCompare(String(b.dataReferencia)) ||
+      String(a.hora || "").localeCompare(String(b.hora || ""))
+    );
+
+    const primeiraData = corrigirData(listaMes[0].dataReferencia);
+    const tituloMes = `${nomeMes(primeiraData.getMonth())} de ${primeiraData.getFullYear()}`;
+    const totalMes = listaMes.reduce((acc, item) => acc + Number(item.valor || 0), 0);
+
+    const bloco = document.createElement("div");
+    bloco.className = "mes-bloco";
+
+    // Mantém aberto o mês vigente (ou o primeiro mês caso não haja lançamentos no atual)
+    const deveAbrir = mesChave === mesVigente || (indice === 0 && !gruposMes[mesVigente]);
+    if (!deveAbrir) {
+      bloco.classList.add("fechado");
+    }
+
+    const cabecalho = document.createElement("button");
+    cabecalho.type = "button";
+    cabecalho.className = "mes-cabecalho";
+    cabecalho.innerHTML = `
+      <span class="mes-esquerda">
+        <span>📅</span>
+        <span>${tituloMes}</span>
+        <span class="mes-badge">${listaMes.length} ${listaMes.length === 1 ? "lançamento" : "lançamentos"}</span>
+      </span>
+      <span class="mes-direita">
+        <span class="mes-total-topo">${moeda(totalMes)}</span>
+        <span class="mes-seta">⌄</span>
+      </span>
+    `;
+
+    cabecalho.addEventListener("click", () => {
+      bloco.classList.toggle("fechado");
+    });
+
+    const conteudoMes = document.createElement("div");
+    conteudoMes.className = "mes-conteudo";
+
+    const listaHtml = listaMes.map(reg => {
+      const detalhe = reg.entidade === "aula"
+        ? `${formatarData(reg.data)} às ${escapar(reg.hora)}`
+        : `${formatarData(reg.inicio)} até ${formatarData(reg.fim)}`;
+
+      const fnEditar = reg.entidade === "aula"
+        ? `editarAula('${reg.id}')`
+        : `editarPacote('${reg.id}')`;
+
+      return `
+        <div class="item-lista item-lancamento">
+          <div class="item-info">
+            <strong>
+              ${reg.entidade === "aula" ? "📚" : "📦"}
+              ${escapar(nomeAluno(reg.alunoId))}
+            </strong>
+            <span>${reg.tipoLabel} • ${detalhe}</span>
+            ${reg.observacao ? `<span><em>Obs: ${escapar(reg.observacao)}</em></span>` : ""}
+            <span class="valor">${moeda(reg.valor)}</span>
+          </div>
+
+          <div class="item-acoes">
+            <button class="btn-editar" onclick="${fnEditar}">
+              ✏️ Editar
+            </button>
+            <button class="btn-excluir" onclick="excluirLancamento('${reg.entidade}', '${reg.id}')">
+              🗑️ Excluir
+            </button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    conteudoMes.innerHTML = `
+      <div class="mes-lista-itens">
+        ${listaHtml}
+        <div class="saldo-final-mes">
+          <span>💰 Total de ${tituloMes}</span>
+          <strong>${moeda(totalMes)}</strong>
+        </div>
+      </div>
+    `;
+
+    bloco.appendChild(cabecalho);
+    bloco.appendChild(conteudoMes);
+    container.appendChild(bloco);
+  });
+}
+
+/* ======================================
+   RELATÓRIO E RECIBO
+====================================== */
+
+document.getElementById("formRelatorio")
+  .addEventListener("submit", function(e) {
+    e.preventDefault();
+
+    const alunoId = document.getElementById("alunoRelatorio").value;
+    const inicio = document.getElementById("inicioRelatorio").value;
+    const fim = document.getElementById("fimRelatorio").value;
+
+    if (fim < inicio) {
+      alert("A data final não pode ser anterior à inicial.");
+      return;
+    }
+
+    gerarRelatorio(alunoId, inicio, fim);
+  });
+
+function gerarRelatorio(alunoId, inicio, fim) {
+  const aluno = alunos.find(a => String(a.id) === String(alunoId));
+  if (!aluno) return;
+
+  const aulasPeriodo = aulas
+    .filter(a =>
+      String(a.alunoId) === String(alunoId) &&
+      a.data >= inicio &&
+      a.data <= fim
+    )
+    .sort((a, b) =>
+      String(a.data).localeCompare(String(b.data)) ||
+      String(a.hora).localeCompare(String(b.hora))
+    );
+
+  const pacotesPeriodo = pacotes
+    .filter(p =>
+      String(p.alunoId) === String(alunoId) &&
+      p.inicio <= fim &&
+      p.fim >= inicio
+    )
+    .sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
+
+  const totalAulas = aulasPeriodo.reduce((soma, aula) => soma + Number(aula.valor || 0), 0);
+  const totalPacotes = pacotesPeriodo.reduce((soma, pacote) => soma + Number(pacote.valor || 0), 0);
+  const totalGeral = totalAulas + totalPacotes;
+
+  relatorioAtual = {
+    alunoId,
+    inicio,
+    fim,
+    aulas: aulasPeriodo,
+    pacotes: pacotesPeriodo,
+    total: totalGeral
+  };
+
+  let linhas = "";
+
+  if (aulasPeriodo.length) {
+    linhas += aulasPeriodo.map(aula => `
+      <tr>
+        <td>${formatarData(aula.data)}</td>
+        <td>${escapar(aula.hora)}</td>
+        <td>Aula avulsa</td>
+        <td>${moeda(aula.valor)}</td>
+      </tr>
+      ${aula.observacao ? `
+        <tr>
+          <td colspan="4">
+            <small><strong>Observação:</strong> ${escapar(aula.observacao)}</small>
+          </td>
+        </tr>
+      ` : ""}
+    `).join("");
+  }
+
+  if (pacotesPeriodo.length) {
+    linhas += pacotesPeriodo.map(pacote => `
+      <tr>
+        <td>${formatarData(pacote.inicio)} a ${formatarData(pacote.fim)}</td>
+        <td>—</td>
+        <td>Pacote</td>
+        <td>${moeda(pacote.valor)}</td>
+      </tr>
+      ${pacote.observacao ? `
+        <tr>
+          <td colspan="4">
+            <small><strong>Observação:</strong> ${escapar(pacote.observacao)}</small>
+          </td>
+        </tr>
+      ` : ""}
+    `).join("");
+  }
+
+  if (!linhas) {
+    linhas = `
+      <tr>
+        <td colspan="4" style="text-align:center">
+          Nenhum lançamento encontrado neste período.
+        </td>
+      </tr>
+    `;
+  }
+
+  const resultado = document.getElementById("resultadoRelatorio");
+
+  resultado.innerHTML = `
+    <div class="acoes-relatorio">
+      <button class="btn-imprimir" onclick="imprimirRelatorio()">
+        🖨️ Imprimir / Salvar PDF
+      </button>
+    </div>
+
+    <div class="relatorio" id="documentoRelatorio">
+      <div class="recibo-cabecalho">
+        <h2>RECIBO DE AULAS</h2>
+        <p>Controle de aulas e valores</p>
+      </div>
+
+      <div class="recibo-dados">
+        <p><strong>Aluno:</strong> ${escapar(aluno.nome)}</p>
+        <p><strong>Período consultado:</strong> ${formatarData(inicio)} até ${formatarData(fim)}</p>
+        <p><strong>Quantidade de aulas avulsas:</strong> ${aulasPeriodo.length}</p>
+        <p><strong>Pacotes registrados:</strong> ${pacotesPeriodo.length}</p>
+      </div>
+
+      <table class="tabela-relatorio">
+        <thead>
+          <tr>
+            <th>Data / Período</th>
+            <th>Horário</th>
+            <th>Descrição</th>
+            <th>Valor</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${linhas}
+        </tbody>
+      </table>
+
+      <div class="total-relatorio">
+        <span>VALOR TOTAL</span>
+        <span>${moeda(totalGeral)}</span>
+      </div>
+
+      <div class="assinatura">
+        Assinatura do professor
+      </div>
+    </div>
+  `;
+
+  resultado.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function imprimirRelatorio() {
+  if (!relatorioAtual) return;
+  window.print();
+}
+
+/* ======================================
+   ATUALIZAR SISTEMA E INICIALIZAR
+====================================== */
+
+function atualizarTela() {
+  atualizarResumo();
+  renderizarAlunos();
+  atualizarSeletores();
+  renderizarLancamentosPorMes();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  atualizarData();
+  carregarTudo();
+});

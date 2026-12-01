@@ -1,0 +1,114 @@
+/* CARREGANDO E NOTIFICAÇÃO */
+
+.carregando {
+  background: #e0edff;
+  color: #1d4ed8;
+  padding: 12px 16px;
+  border-radius: 8px;
+  text-align: center;
+  font-weight: bold;
+  font-size: 14px;
+  margin-bottom: 18px;
+}
+
+.notificacao {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 1000;
+  padding: 13px 20px;
+  border-radius: 9px;
+  color: white;
+  background: #198754;
+  font-weight: bold;
+  font-size: 14px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.18);
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+.notificacao.erro {
+  background: #dc2626;
+}
+
+/* BLOCOS DE MÊS / ANO */
+
+.mes-bloco {
+  background: white;
+  border-radius: 12px;
+  margin-bottom: 18px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,.05);
+}
+
+.mes-cabecalho {
+  width: 100%;
+  padding: 16px 20px;
+  border: none;
+  background: #2563eb;
+  color: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+.mes-cabecalho:hover {
+  background: #1d4ed8;
+}
+
+.mes-esquerda,
+.mes-direita {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mes-badge {
+  background: rgba(255,255,255,0.2);
+  padding: 3px 9px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: normal;
+}
+
+.mes-total-topo {
+  font-size: 15px;
+}
+
+.mes-seta {
+  font-size: 20px;
+  transition: transform 0.2s;
+}
+
+.mes-bloco.fechado .mes-seta {
+  transform: rotate(-90deg);
+}
+
+.mes-conteudo {
+  max-height: 5000px;
+  overflow: hidden;
+  transition: max-height 0.3s ease;
+}
+
+.mes-bloco.fechado .mes-conteudo {
+  max-height: 0;
+}
+
+.mes-lista-itens {
+  padding: 18px;
+}
+
+.saldo-final-mes {
+  margin-top: 14px;
+  padding: 14px 18px;
+  border-radius: 8px;
+  background: #eaf4ed;
+  border-left: 5px solid #198754;
+  color: #198754;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15px;
+}
