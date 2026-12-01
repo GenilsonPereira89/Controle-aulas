@@ -957,7 +957,7 @@ function gerarRelatorio(alunoId, inicio, fim) {
 
     <div class="relatorio" id="documentoRelatorio">
       <div class="recibo-cabecalho">
-        <h2>RECIBO DE AULAS</h2>
+        <h2>DEMONSTRATIVO DE AULAS</h2>
         <p>Controle de aulas e valores</p>
       </div>
 
@@ -987,9 +987,7 @@ function gerarRelatorio(alunoId, inicio, fim) {
         <span>${moeda(totalGeral)}</span>
       </div>
 
-      <div class="assinatura">
-        Assinatura do professor
-      </div>
+      
     </div>
   `;
 
