@@ -600,3 +600,20 @@ button {
   .tabela-relatorio tr { page-break-inside: avoid; }
   @page { size: A4; margin: 15mm; }
 }
+
+.logo-recibo {
+  display: block;
+  max-height: 78px;
+  width: auto;
+  margin: 0 auto 12px;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+@media print {
+  .logo-recibo {
+    max-height: 70px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
