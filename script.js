@@ -77,6 +77,29 @@ function formatarData(data) {
   return String(data);
 }
 
+function formatarHora(hora) {
+  if (!hora) return "-";
+  const texto = String(hora).trim();
+
+  // Se já estiver no formato HH:MM ou HH:MM:SS simples
+  const simples = texto.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (simples) {
+    return `${simples[1].padStart(2, "0")}:${simples[2]}`;
+  }
+
+  // Se vier como ISO/Date do Sheets (ex.: 1899-12-30T17:23:28.000Z)
+  const d = new Date(texto);
+  if (!isNaN(d.getTime())) {
+    return d.toLocaleTimeString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  return texto;
+}
+
 function chaveMes(data) {
   const d = corrigirData(data);
   if (!d) return "";
@@ -512,11 +535,13 @@ function editarAula(id) {
     ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
     : aula.data;
 
+  const horaFormatada = formatarHora(aula.hora);
+
   selecionarTipoLancamento("aula");
   document.getElementById("aulaId").value = aula.id;
   document.getElementById("alunoAula").value = aula.alunoId;
   document.getElementById("dataAula").value = dataISO;
-  document.getElementById("horaAula").value = aula.hora;
+  document.getElementById("horaAula").value = /^\d{2}:\d{2}$/.test(horaFormatada) ? horaFormatada : "";
   document.getElementById("valorAula").value = aula.valor;
   document.getElementById("obsAula").value = aula.observacao || "";
 
@@ -711,7 +736,7 @@ function renderizarLancamentosPorMes() {
       if (da && db && da.getTime() !== db.getTime()) {
         return da - db;
       }
-      return String(a.hora || "").localeCompare(String(b.hora || ""));
+      return formatarHora(a.hora).localeCompare(formatarHora(b.hora));
     });
 
     const primeiraData = corrigirData(listaMes[0].dataReferencia);
@@ -752,7 +777,7 @@ function renderizarLancamentosPorMes() {
 
     const listaHtml = listaMes.map(reg => {
       const detalhe = reg.entidade === "aula"
-        ? `${formatarData(reg.data)} às ${escapar(reg.hora)}`
+        ? `${formatarData(reg.data)} às ${escapar(formatarHora(reg.hora))}`
         : `${formatarData(reg.inicio)} até ${formatarData(reg.fim)}`;
 
       const fnEditar = reg.entidade === "aula"
@@ -838,7 +863,7 @@ function gerarRelatorio(alunoId, inicio, fim) {
       const da = corrigirData(a.data);
       const db = corrigirData(b.data);
       if (da && db && da.getTime() !== db.getTime()) return da - db;
-      return String(a.hora || "").localeCompare(String(b.hora || ""));
+      return formatarHora(a.hora).localeCompare(formatarHora(b.hora));
     });
 
   const pacotesPeriodo = pacotes
@@ -879,7 +904,7 @@ function gerarRelatorio(alunoId, inicio, fim) {
     linhas += aulasPeriodo.map(aula => `
       <tr>
         <td>${formatarData(aula.data)}</td>
-        <td>${escapar(aula.hora)}</td>
+        <td>${escapar(formatarHora(aula.hora))}</td>
         <td>Aula avulsa</td>
         <td>${moeda(aula.valor)}</td>
       </tr>
