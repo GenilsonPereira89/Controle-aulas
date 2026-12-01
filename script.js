@@ -307,21 +307,42 @@ document.getElementById("btnCancelarAluno")
   .addEventListener("click", cancelarEdicaoAluno);
 
 async function excluirAluno(id) {
-  const possuiHistorico =
-    aulas.some(a => String(a.alunoId) === String(id)) ||
-    pacotes.some(p => String(p.alunoId) === String(id));
+  const aulasDoAluno = aulas.filter(a => String(a.alunoId) === String(id));
+  const pacotesDoAluno = pacotes.filter(p => String(p.alunoId) === String(id));
+  const totalVinculados = aulasDoAluno.length + pacotesDoAluno.length;
 
-  if (possuiHistorico) {
-    alert(
-      "Este aluno possui lançamentos registrados. " +
-      "Não é possível excluí-lo para preservar seu histórico."
-    );
-    return;
-  }
+  const mensagemConfirmacao = totalVinculados > 0
+    ? `Este aluno possui ${totalVinculados} lançamento(s) vinculado(s). Ao excluir o aluno, esses lançamentos também serão apagados da planilha. Deseja continuar?`
+    : "Deseja realmente excluir este aluno?";
 
-  if (!confirm("Deseja realmente excluir este aluno?")) return;
+  if (!confirm(mensagemConfirmacao)) return;
 
   try {
+    // Apaga primeiro as aulas vinculadas ao aluno
+    for (const aula of aulasDoAluno) {
+      const resAula = await chamarAPI({
+        acao: "excluir",
+        entidade: "aula",
+        id: aula.id
+      });
+      if (!resAula.sucesso) {
+        throw new Error(resAula.mensagem || "Erro ao excluir aula vinculada.");
+      }
+    }
+
+    // Apaga os pacotes vinculados ao aluno
+    for (const pacote of pacotesDoAluno) {
+      const resPacote = await chamarAPI({
+        acao: "excluir",
+        entidade: "pacote",
+        id: pacote.id
+      });
+      if (!resPacote.sucesso) {
+        throw new Error(resPacote.mensagem || "Erro ao excluir pacote vinculado.");
+      }
+    }
+
+    // Por fim, exclui o aluno
     const resultado = await chamarAPI({
       acao: "excluir",
       entidade: "aluno",
@@ -332,7 +353,7 @@ async function excluirAluno(id) {
       throw new Error(resultado.mensagem || "Erro ao excluir aluno.");
     }
 
-    mostrarNotificacao("Aluno excluído!");
+    mostrarNotificacao("Aluno e lançamentos vinculados excluídos!");
     await carregarTudo();
   } catch (erro) {
     console.error(erro);
