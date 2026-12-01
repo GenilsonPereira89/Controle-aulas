@@ -6,7 +6,7 @@
 
 body {
   font-family: Arial, Helvetica, sans-serif;
-  background: #f3f5f8;
+  background: #e8edf4;
   color: #333;
 }
 
@@ -21,6 +21,7 @@ body {
   background: white;
   padding: 20px 25px;
   border-radius: 12px;
+  border: 1px solid #e5e9f0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -81,7 +82,7 @@ body {
 .menu-btn {
   flex: 1;
   min-width: 130px;
-  border: none;
+  border: 1px solid #e2e8f0;
   border-radius: 8px;
   padding: 14px 10px;
   cursor: pointer;
@@ -95,10 +96,12 @@ body {
 
 .menu-btn:hover {
   background: #e8eef9;
+  border-color: #cbd5e1;
 }
 
 .menu-btn.ativo {
   background: #2563eb;
+  border-color: #2563eb;
   color: white;
 }
 
@@ -114,6 +117,7 @@ body {
   background: white;
   padding: 18px;
   border-radius: 10px;
+  border: 1px solid #e5e9f0;
   box-shadow: 0 2px 7px rgba(0,0,0,.04);
   display: flex;
   flex-direction: column;
@@ -144,6 +148,7 @@ body {
 .lista-container {
   background: white;
   border-radius: 12px;
+  border: 1px solid #e5e9f0;
   padding: 25px;
   margin-bottom: 20px;
   box-shadow: 0 2px 8px rgba(0,0,0,.05);
@@ -238,7 +243,9 @@ button {
 
 .btn-adicionar {
   background: #2563eb;
+  border: 1px solid #1d4ed8;
   color: white;
+  box-shadow: 0 2px 5px rgba(37,99,235,0.22);
 }
 
 .btn-adicionar:hover {
@@ -252,21 +259,25 @@ button {
 
 .btn-cancelar {
   background: #e5e7eb;
+  border: 1px solid #d1d5db;
   color: #333;
 }
 
 .btn-editar {
   background: #e0edff;
+  border: 1px solid #bfdbfe;
   color: #2563eb;
 }
 
 .btn-excluir {
   background: #fee2e2;
+  border: 1px solid #fecaca;
   color: #dc2626;
 }
 
 .btn-imprimir {
   background: #198754;
+  border: 1px solid #157347;
   color: white;
 }
 
@@ -392,6 +403,7 @@ button {
 .mes-bloco {
   background: white;
   border-radius: 12px;
+  border: 1px solid #e5e9f0;
   margin-bottom: 18px;
   overflow: hidden;
   box-shadow: 0 2px 8px rgba(0,0,0,.05);
@@ -475,6 +487,7 @@ button {
   background: white;
   padding: 30px;
   border-radius: 12px;
+  border: 1px solid #e5e9f0;
   margin-bottom: 20px;
   box-shadow: 0 2px 8px rgba(0,0,0,.05);
 }
