@@ -727,9 +727,8 @@ function renderizarLancamentosPorMes() {
   });
 
   const mesesOrdenados = Object.keys(gruposMes).sort().reverse();
-  const mesVigente = chaveMesAtual();
 
-  mesesOrdenados.forEach((mesChave, indice) => {
+  mesesOrdenados.forEach((mesChave) => {
     const listaMes = gruposMes[mesChave].sort((a, b) => {
       const da = corrigirData(a.dataReferencia);
       const db = corrigirData(b.dataReferencia);
@@ -746,12 +745,7 @@ function renderizarLancamentosPorMes() {
     const totalMes = listaMes.reduce((acc, item) => acc + Number(item.valor || 0), 0);
 
     const bloco = document.createElement("div");
-    bloco.className = "mes-bloco";
-
-    const deveAbrir = mesChave === mesVigente || (indice === 0 && !gruposMes[mesVigente]);
-    if (!deveAbrir) {
-      bloco.classList.add("fechado");
-    }
+    bloco.className = "mes-bloco fechado";
 
     const cabecalho = document.createElement("button");
     cabecalho.type = "button";
@@ -957,11 +951,10 @@ function gerarRelatorio(alunoId, inicio, fim) {
 
     <div class="relatorio" id="documentoRelatorio">
       <div class="recibo-cabecalho">
-      <img src="Ziel_logo.png" alt="Ziel Freitas Personal Trainer" class="logo-recibo">
+        <img src="Ziel_logo.png" alt="Ziel Freitas Personal Trainer" class="logo-recibo">
         <h2>DEMONSTRATIVO DE AULAS</h2>
         <p>Controle de aulas e valores</p>
       </div>
-      
 
       <div class="recibo-dados">
         <p><strong>Aluno:</strong> ${escapar(aluno.nome)}</p>
@@ -988,8 +981,6 @@ function gerarRelatorio(alunoId, inicio, fim) {
         <span>VALOR TOTAL</span>
         <span>${moeda(totalGeral)}</span>
       </div>
-
-      
     </div>
   `;
 
