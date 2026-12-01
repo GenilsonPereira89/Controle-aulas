@@ -34,21 +34,47 @@ function escapar(texto) {
 
 function corrigirData(data) {
   if (!data) return null;
-  const partes = String(data).split("-");
-  if (partes.length !== 3) return null;
-  const d = new Date(
-    Number(partes[0]),
-    Number(partes[1]) - 1,
-    Number(partes[2])
-  );
-  return isNaN(d.getTime()) ? null : d;
+  if (data instanceof Date) {
+    return isNaN(data.getTime()) ? null : new Date(data.getFullYear(), data.getMonth(), data.getDate());
+  }
+
+  const texto = String(data).trim();
+
+  // Formato AAAA-MM-DD (ou ISO com horário, ex.: 2026-12-01T03:00:00.000Z)
+  const isoMatch = texto.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const d = new Date(
+      Number(isoMatch[1]),
+      Number(isoMatch[2]) - 1,
+      Number(isoMatch[3])
+    );
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  // Formato DD/MM/AAAA
+  const brMatch = texto.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (brMatch) {
+    const d = new Date(
+      Number(brMatch[3]),
+      Number(brMatch[2]) - 1,
+      Number(brMatch[1])
+    );
+    return isNaN(d.getTime()) ? null : d;
+  }
+
+  return null;
 }
 
 function formatarData(data) {
   if (!data) return "-";
-  const partes = String(data).split("-");
-  if (partes.length !== 3) return data;
-  return `${partes[2]}/${partes[1]}/${partes[0]}`;
+  const d = corrigirData(data);
+  if (d) {
+    const dia = String(d.getDate()).padStart(2, "0");
+    const mes = String(d.getMonth() + 1).padStart(2, "0");
+    const ano = d.getFullYear();
+    return `${dia}/${mes}/${ano}`;
+  }
+  return String(data);
 }
 
 function chaveMes(data) {
@@ -460,10 +486,15 @@ function editarAula(id) {
   const aula = aulas.find(a => String(a.id) === String(id));
   if (!aula) return;
 
+  const d = corrigirData(aula.data);
+  const dataISO = d
+    ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+    : aula.data;
+
   selecionarTipoLancamento("aula");
   document.getElementById("aulaId").value = aula.id;
   document.getElementById("alunoAula").value = aula.alunoId;
-  document.getElementById("dataAula").value = aula.data;
+  document.getElementById("dataAula").value = dataISO;
   document.getElementById("horaAula").value = aula.hora;
   document.getElementById("valorAula").value = aula.valor;
   document.getElementById("obsAula").value = aula.observacao || "";
@@ -552,11 +583,20 @@ function editarPacote(id) {
   const pacote = pacotes.find(p => String(p.id) === String(id));
   if (!pacote) return;
 
+  const dIni = corrigirData(pacote.inicio);
+  const dFim = corrigirData(pacote.fim);
+  const iniISO = dIni
+    ? `${dIni.getFullYear()}-${String(dIni.getMonth() + 1).padStart(2, "0")}-${String(dIni.getDate()).padStart(2, "0")}`
+    : pacote.inicio;
+  const fimISO = dFim
+    ? `${dFim.getFullYear()}-${String(dFim.getMonth() + 1).padStart(2, "0")}-${String(dFim.getDate()).padStart(2, "0")}`
+    : pacote.fim;
+
   selecionarTipoLancamento("pacote");
   document.getElementById("pacoteId").value = pacote.id;
   document.getElementById("alunoPacote").value = pacote.alunoId;
-  document.getElementById("inicioPacote").value = pacote.inicio;
-  document.getElementById("fimPacote").value = pacote.fim;
+  document.getElementById("inicioPacote").value = iniISO;
+  document.getElementById("fimPacote").value = fimISO;
   document.getElementById("valorPacote").value = pacote.valor;
   document.getElementById("obsPacote").value = pacote.observacao || "";
 
@@ -632,11 +672,10 @@ function renderizarLancamentosPorMes() {
     return;
   }
 
-  // Agrupar por YYYY-MM
+  // Agrupar por YYYY-MM (ou "sem-data" caso a data esteja fora do padrão)
   const gruposMes = {};
   todosRegistros.forEach(reg => {
-    const chave = chaveMes(reg.dataReferencia);
-    if (!chave) return;
+    const chave = chaveMes(reg.dataReferencia) || "sem-data";
     if (!gruposMes[chave]) gruposMes[chave] = [];
     gruposMes[chave].push(reg);
   });
@@ -645,19 +684,24 @@ function renderizarLancamentosPorMes() {
   const mesVigente = chaveMesAtual();
 
   mesesOrdenados.forEach((mesChave, indice) => {
-    const listaMes = gruposMes[mesChave].sort((a, b) =>
-      String(a.dataReferencia).localeCompare(String(b.dataReferencia)) ||
-      String(a.hora || "").localeCompare(String(b.hora || ""))
-    );
+    const listaMes = gruposMes[mesChave].sort((a, b) => {
+      const da = corrigirData(a.dataReferencia);
+      const db = corrigirData(b.dataReferencia);
+      if (da && db && da.getTime() !== db.getTime()) {
+        return da - db;
+      }
+      return String(a.hora || "").localeCompare(String(b.hora || ""));
+    });
 
     const primeiraData = corrigirData(listaMes[0].dataReferencia);
-    const tituloMes = `${nomeMes(primeiraData.getMonth())} de ${primeiraData.getFullYear()}`;
+    const tituloMes = primeiraData
+      ? `${nomeMes(primeiraData.getMonth())} de ${primeiraData.getFullYear()}`
+      : "Sem data definida";
     const totalMes = listaMes.reduce((acc, item) => acc + Number(item.valor || 0), 0);
 
     const bloco = document.createElement("div");
     bloco.className = "mes-bloco";
 
-    // Mantém aberto o mês vigente (ou o primeiro mês caso não haja lançamentos no atual)
     const deveAbrir = mesChave === mesVigente || (indice === 0 && !gruposMes[mesVigente]);
     if (!deveAbrir) {
       bloco.classList.add("fechado");
@@ -759,23 +803,41 @@ function gerarRelatorio(alunoId, inicio, fim) {
   if (!aluno) return;
 
   const aulasPeriodo = aulas
-    .filter(a =>
-      String(a.alunoId) === String(alunoId) &&
-      a.data >= inicio &&
-      a.data <= fim
-    )
-    .sort((a, b) =>
-      String(a.data).localeCompare(String(b.data)) ||
-      String(a.hora).localeCompare(String(b.hora))
-    );
+    .filter(a => {
+      if (String(a.alunoId) !== String(alunoId)) return false;
+      const d = corrigirData(a.data);
+      const dIni = corrigirData(inicio);
+      const dFim = corrigirData(fim);
+      if (d && dIni && dFim) {
+        return d >= dIni && d <= dFim;
+      }
+      return a.data >= inicio && a.data <= fim;
+    })
+    .sort((a, b) => {
+      const da = corrigirData(a.data);
+      const db = corrigirData(b.data);
+      if (da && db && da.getTime() !== db.getTime()) return da - db;
+      return String(a.hora || "").localeCompare(String(b.hora || ""));
+    });
 
   const pacotesPeriodo = pacotes
-    .filter(p =>
-      String(p.alunoId) === String(alunoId) &&
-      p.inicio <= fim &&
-      p.fim >= inicio
-    )
-    .sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
+    .filter(p => {
+      if (String(p.alunoId) !== String(alunoId)) return false;
+      const dIniPac = corrigirData(p.inicio);
+      const dFimPac = corrigirData(p.fim);
+      const dIni = corrigirData(inicio);
+      const dFim = corrigirData(fim);
+      if (dIniPac && dFimPac && dIni && dFim) {
+        return dIniPac <= dFim && dFimPac >= dIni;
+      }
+      return p.inicio <= fim && p.fim >= inicio;
+    })
+    .sort((a, b) => {
+      const da = corrigirData(a.inicio);
+      const db = corrigirData(b.inicio);
+      if (da && db) return da - db;
+      return String(a.inicio).localeCompare(String(b.inicio));
+    });
 
   const totalAulas = aulasPeriodo.reduce((soma, aula) => soma + Number(aula.valor || 0), 0);
   const totalPacotes = pacotesPeriodo.reduce((soma, pacote) => soma + Number(pacote.valor || 0), 0);
