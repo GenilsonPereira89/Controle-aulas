@@ -932,6 +932,7 @@ function gerarRelatorio(alunoId, inicio, fim) {
 
     <div class="relatorio" id="documentoRelatorio">
       <div class="recibo-cabecalho">
+        <img src="Ziel_logo.png" alt="Ziel Freitas Personal Trainer" class="logo-recibo">
         <h2>RECIBO DE AULAS</h2>
         <p>Controle de aulas e valores</p>
       </div>
