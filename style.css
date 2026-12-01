@@ -418,9 +418,11 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 10px;
   cursor: pointer;
   font-size: 16px;
   font-weight: bold;
+  text-align: left;
 }
 
 .mes-cabecalho:hover {
@@ -432,6 +434,7 @@ button {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .mes-badge {
@@ -467,6 +470,12 @@ button {
 
 .mes-lista-itens {
   padding: 18px;
+  transition: padding 0.25s ease;
+}
+
+.mes-bloco.fechado .mes-lista-itens {
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .saldo-final-mes {
@@ -574,6 +583,9 @@ button {
   .menu { display: grid; grid-template-columns: 1fr 1fr; }
   .menu-btn:last-child { grid-column: span 2; }
   .menu-btn { font-size: 12px; padding: 13px 5px; }
+  .mes-cabecalho { padding: 14px 15px; font-size: 14px; flex-wrap: wrap; }
+  .mes-total-topo { font-size: 13px; }
+  .mes-lista-itens { padding: 14px; }
   .item-lista { align-items: flex-start; }
   .item-acoes { flex-direction: column; }
   .relatorio { padding: 15px; }
