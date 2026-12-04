@@ -815,4 +815,12 @@ button {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+.icone-logo-topo {
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
 }
