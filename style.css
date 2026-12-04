@@ -769,10 +769,10 @@ button {
   .header { padding: 17px; }
   .header h1 { font-size: 18px; }
   .icone-logo-topo {
-    width: 18px !important;
-    height: 18px !important;
-    max-width: 18px !important;
-    max-height: 18px !important;
+    width: 30px !important;
+    height: 30px !important;
+    max-width: 30px !important;
+    max-height: 30px !important;
   }
   .icone-carteira { font-size: 27px; }
   .calendario-hoje { gap: 6px; }
