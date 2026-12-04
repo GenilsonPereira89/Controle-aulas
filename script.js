@@ -12,8 +12,18 @@ let tipoLancamento = "aula";
 let relatorioAtual = null;
 
 /* ======================================
-   FUNÇÕES GERAIS E DATAS
+   FUNÇÕES GERAIS, DATAS E STATUS
 ====================================== */
+
+function normalizarStatus(status) {
+  const valor = String(status || "").trim().toLowerCase();
+  if (valor === "pago" || valor === "quitado") return "pago";
+  return "pendente";
+}
+
+function rotuloStatus(status) {
+  return normalizarStatus(status) === "pago" ? "✅ Pago" : "⏳ Pendente";
+}
 
 function moeda(valor) {
   return Number(valor || 0).toLocaleString("pt-BR", {
@@ -485,6 +495,7 @@ formAula.addEventListener("submit", async function(e) {
   const data = document.getElementById("dataAula").value;
   const hora = document.getElementById("horaAula").value;
   const valor = Number(document.getElementById("valorAula").value);
+  const status = normalizarStatus(document.getElementById("statusAula").value);
   const observacao = document.getElementById("obsAula").value.trim();
 
   if (!alunoId) {
@@ -508,6 +519,7 @@ formAula.addEventListener("submit", async function(e) {
       data,
       hora,
       valor,
+      status,
       observacao
     });
 
@@ -543,6 +555,7 @@ function editarAula(id) {
   document.getElementById("dataAula").value = dataISO;
   document.getElementById("horaAula").value = /^\d{2}:\d{2}$/.test(horaFormatada) ? horaFormatada : "";
   document.getElementById("valorAula").value = aula.valor;
+  document.getElementById("statusAula").value = normalizarStatus(aula.status);
   document.getElementById("obsAula").value = aula.observacao || "";
 
   document.getElementById("tituloLancamento").textContent = "Editar aula";
@@ -556,6 +569,7 @@ function cancelarEdicaoAula() {
   formAula.reset();
   document.getElementById("aulaId").value = "";
   document.getElementById("dataAula").value = dataHojeISO();
+  document.getElementById("statusAula").value = "pendente";
   document.getElementById("tituloLancamento").textContent = "Novo lançamento";
   btnSalvarAula.textContent = "💾 Salvar aula";
   document.getElementById("btnCancelarAula").hidden = true;
@@ -579,6 +593,7 @@ formPacote.addEventListener("submit", async function(e) {
   const inicio = document.getElementById("inicioPacote").value;
   const fim = document.getElementById("fimPacote").value;
   const valor = Number(document.getElementById("valorPacote").value);
+  const status = normalizarStatus(document.getElementById("statusPacote").value);
   const observacao = document.getElementById("obsPacote").value.trim();
 
   if (!alunoId) {
@@ -607,6 +622,7 @@ formPacote.addEventListener("submit", async function(e) {
       inicio,
       fim,
       valor,
+      status,
       observacao
     });
 
@@ -644,6 +660,7 @@ function editarPacote(id) {
   document.getElementById("inicioPacote").value = iniISO;
   document.getElementById("fimPacote").value = fimISO;
   document.getElementById("valorPacote").value = pacote.valor;
+  document.getElementById("statusPacote").value = normalizarStatus(pacote.status);
   document.getElementById("obsPacote").value = pacote.observacao || "";
 
   document.getElementById("tituloLancamento").textContent = "Editar pacote";
@@ -656,6 +673,7 @@ function editarPacote(id) {
 function cancelarEdicaoPacote() {
   formPacote.reset();
   document.getElementById("pacoteId").value = "";
+  document.getElementById("statusPacote").value = "pendente";
   document.getElementById("tituloLancamento").textContent = "Novo lançamento";
   btnSalvarPacote.textContent = "💾 Salvar pacote";
   document.getElementById("btnCancelarPacote").hidden = true;
@@ -663,6 +681,53 @@ function cancelarEdicaoPacote() {
 
 document.getElementById("btnCancelarPacote")
   .addEventListener("click", cancelarEdicaoPacote);
+
+async function alternarStatusLancamento(entidade, id) {
+  const lista = entidade === "aula" ? aulas : pacotes;
+  const item = lista.find(r => String(r.id) === String(id));
+  if (!item) return;
+
+  const novoStatus = normalizarStatus(item.status) === "pago" ? "pendente" : "pago";
+
+  try {
+    const payload = entidade === "aula"
+      ? {
+          acao: "editar",
+          entidade: "aula",
+          id: item.id,
+          alunoId: item.alunoId,
+          data: item.data,
+          hora: item.hora,
+          valor: Number(item.valor || 0),
+          status: novoStatus,
+          observacao: item.observacao || ""
+        }
+      : {
+          acao: "editar",
+          entidade: "pacote",
+          id: item.id,
+          alunoId: item.alunoId,
+          inicio: item.inicio,
+          fim: item.fim,
+          valor: Number(item.valor || 0),
+          status: novoStatus,
+          observacao: item.observacao || ""
+        };
+
+    const resultado = await chamarAPI(payload);
+    if (!resultado.sucesso) {
+      throw new Error(resultado.mensagem || "Erro ao atualizar status.");
+    }
+
+    mostrarNotificacao(
+      novoStatus === "pago" ? "Marcado como Pago!" : "Marcado como Pendente!"
+    );
+    await carregarTudo();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao(erro.message, "erro");
+  }
+}
 
 async function excluirLancamento(entidade, id) {
   if (!confirm("Deseja realmente excluir este lançamento?")) return;
@@ -699,13 +764,15 @@ function renderizarLancamentosPorMes() {
       ...a,
       entidade: "aula",
       tipoLabel: "Aula avulsa",
-      dataReferencia: a.data
+      dataReferencia: a.data,
+      statusNormalizado: normalizarStatus(a.status)
     })),
     ...pacotes.map(p => ({
       ...p,
       entidade: "pacote",
       tipoLabel: "Pacote",
-      dataReferencia: p.inicio
+      dataReferencia: p.inicio,
+      statusNormalizado: normalizarStatus(p.status)
     }))
   ];
 
@@ -778,19 +845,30 @@ function renderizarLancamentosPorMes() {
         ? `editarAula('${reg.id}')`
         : `editarPacote('${reg.id}')`;
 
+      const isPago = reg.statusNormalizado === "pago";
+      const textoBotaoStatus = isPago ? "⏳ Pendente" : "✅ Pago";
+
       return `
         <div class="item-lista item-lancamento">
           <div class="item-info">
-            <strong>
-              ${reg.entidade === "aula" ? "📚" : "📦"}
-              ${escapar(nomeAluno(reg.alunoId))}
-            </strong>
+            <div class="linha-titulo-status">
+              <strong>
+                ${reg.entidade === "aula" ? "📚" : "📦"}
+                ${escapar(nomeAluno(reg.alunoId))}
+              </strong>
+              <span class="status-badge ${isPago ? "status-pago" : "status-pendente"}">
+                ${rotuloStatus(reg.statusNormalizado)}
+              </span>
+            </div>
             <span>${reg.tipoLabel} • ${detalhe}</span>
             ${reg.observacao ? `<span><em>Obs: ${escapar(reg.observacao)}</em></span>` : ""}
             <span class="valor">${moeda(reg.valor)}</span>
           </div>
 
           <div class="item-acoes">
+            <button class="btn-status" onclick="alternarStatusLancamento('${reg.entidade}', '${reg.id}')">
+              ${textoBotaoStatus}
+            </button>
             <button class="btn-editar" onclick="${fnEditar}">
               ✏️ Editar
             </button>
@@ -883,6 +961,14 @@ function gerarRelatorio(alunoId, inicio, fim) {
   const totalPacotes = pacotesPeriodo.reduce((soma, pacote) => soma + Number(pacote.valor || 0), 0);
   const totalGeral = totalAulas + totalPacotes;
 
+  const totalPago = [...aulasPeriodo, ...pacotesPeriodo]
+    .filter(item => normalizarStatus(item.status) === "pago")
+    .reduce((soma, item) => soma + Number(item.valor || 0), 0);
+
+  const totalPendente = [...aulasPeriodo, ...pacotesPeriodo]
+    .filter(item => normalizarStatus(item.status) !== "pago")
+    .reduce((soma, item) => soma + Number(item.valor || 0), 0);
+
   relatorioAtual = {
     alunoId,
     inicio,
@@ -900,11 +986,12 @@ function gerarRelatorio(alunoId, inicio, fim) {
         <td>${formatarData(aula.data)}</td>
         <td>${escapar(formatarHora(aula.hora))}</td>
         <td>Aula avulsa</td>
+        <td>${rotuloStatus(aula.status)}</td>
         <td>${moeda(aula.valor)}</td>
       </tr>
       ${aula.observacao ? `
         <tr>
-          <td colspan="4">
+          <td colspan="5">
             <small><strong>Observação:</strong> ${escapar(aula.observacao)}</small>
           </td>
         </tr>
@@ -918,11 +1005,12 @@ function gerarRelatorio(alunoId, inicio, fim) {
         <td>${formatarData(pacote.inicio)} a ${formatarData(pacote.fim)}</td>
         <td>—</td>
         <td>Pacote</td>
+        <td>${rotuloStatus(pacote.status)}</td>
         <td>${moeda(pacote.valor)}</td>
       </tr>
       ${pacote.observacao ? `
         <tr>
-          <td colspan="4">
+          <td colspan="5">
             <small><strong>Observação:</strong> ${escapar(pacote.observacao)}</small>
           </td>
         </tr>
@@ -933,7 +1021,7 @@ function gerarRelatorio(alunoId, inicio, fim) {
   if (!linhas) {
     linhas = `
       <tr>
-        <td colspan="4" style="text-align:center">
+        <td colspan="5" style="text-align:center">
           Nenhum lançamento encontrado neste período.
         </td>
       </tr>
@@ -961,6 +1049,7 @@ function gerarRelatorio(alunoId, inicio, fim) {
         <p><strong>Período consultado:</strong> ${formatarData(inicio)} até ${formatarData(fim)}</p>
         <p><strong>Quantidade de aulas avulsas:</strong> ${aulasPeriodo.length}</p>
         <p><strong>Pacotes registrados:</strong> ${pacotesPeriodo.length}</p>
+        <p><strong>Total pago no período:</strong> ${moeda(totalPago)} • <strong>Total pendente:</strong> ${moeda(totalPendente)}</p>
       </div>
 
       <table class="tabela-relatorio">
@@ -969,6 +1058,7 @@ function gerarRelatorio(alunoId, inicio, fim) {
             <th>Data / Período</th>
             <th>Horário</th>
             <th>Descrição</th>
+            <th>Status</th>
             <th>Valor</th>
           </tr>
         </thead>
