@@ -351,7 +351,6 @@ async function excluirAluno(id) {
   if (!confirm(mensagemConfirmacao)) return;
 
   try {
-    // Apaga primeiro as aulas vinculadas ao aluno
     for (const aula of aulasDoAluno) {
       const resAula = await chamarAPI({
         acao: "excluir",
@@ -363,7 +362,6 @@ async function excluirAluno(id) {
       }
     }
 
-    // Apaga os pacotes vinculados ao aluno
     for (const pacote of pacotesDoAluno) {
       const resPacote = await chamarAPI({
         acao: "excluir",
@@ -375,7 +373,6 @@ async function excluirAluno(id) {
       }
     }
 
-    // Por fim, exclui o aluno
     const resultado = await chamarAPI({
       acao: "excluir",
       entidade: "aluno",
@@ -753,6 +750,7 @@ async function excluirLancamento(entidade, id) {
 
 /* ======================================
    LANÇAMENTOS AGRUPADOS POR MÊS / ANO
+   E SEPARADOS POR ALUNO (A-Z)
 ====================================== */
 
 function renderizarLancamentosPorMes() {
@@ -765,14 +763,16 @@ function renderizarLancamentosPorMes() {
       entidade: "aula",
       tipoLabel: "Aula avulsa",
       dataReferencia: a.data,
-      statusNormalizado: normalizarStatus(a.status)
+      statusNormalizado: normalizarStatus(a.status),
+      nomeAlunoLabel: nomeAluno(a.alunoId)
     })),
     ...pacotes.map(p => ({
       ...p,
       entidade: "pacote",
       tipoLabel: "Pacote",
       dataReferencia: p.inicio,
-      statusNormalizado: normalizarStatus(p.status)
+      statusNormalizado: normalizarStatus(p.status),
+      nomeAlunoLabel: nomeAluno(p.alunoId)
     }))
   ];
 
@@ -785,7 +785,7 @@ function renderizarLancamentosPorMes() {
     return;
   }
 
-  // Agrupar por YYYY-MM (ou "sem-data" caso a data esteja fora do padrão)
+  // 1. Agrupar por YYYY-MM
   const gruposMes = {};
   todosRegistros.forEach(reg => {
     const chave = chaveMes(reg.dataReferencia) || "sem-data";
@@ -796,20 +796,30 @@ function renderizarLancamentosPorMes() {
   const mesesOrdenados = Object.keys(gruposMes).sort().reverse();
 
   mesesOrdenados.forEach((mesChave) => {
-    const listaMes = gruposMes[mesChave].sort((a, b) => {
-      const da = corrigirData(a.dataReferencia);
-      const db = corrigirData(b.dataReferencia);
-      if (da && db && da.getTime() !== db.getTime()) {
-        return da - db;
-      }
-      return formatarHora(a.hora).localeCompare(formatarHora(b.hora));
-    });
-
+    const listaMes = gruposMes[mesChave];
     const primeiraData = corrigirData(listaMes[0].dataReferencia);
     const tituloMes = primeiraData
       ? `${nomeMes(primeiraData.getMonth())} de ${primeiraData.getFullYear()}`
       : "Sem data definida";
     const totalMes = listaMes.reduce((acc, item) => acc + Number(item.valor || 0), 0);
+
+    // 2. Dentro do mês, agrupar por aluno
+    const gruposAluno = {};
+    listaMes.forEach(reg => {
+      const chaveAluno = `${reg.nomeAlunoLabel}__${reg.alunoId}`;
+      if (!gruposAluno[chaveAluno]) {
+        gruposAluno[chaveAluno] = {
+          nome: reg.nomeAlunoLabel,
+          itens: []
+        };
+      }
+      gruposAluno[chaveAluno].itens.push(reg);
+    });
+
+    // Ordenar alunos em ordem alfabética (A -> Z)
+    const alunosOrdenados = Object.values(gruposAluno).sort((a, b) =>
+      String(a.nome).localeCompare(String(b.nome), "pt-BR")
+    );
 
     const bloco = document.createElement("div");
     bloco.className = "mes-bloco fechado";
@@ -821,7 +831,7 @@ function renderizarLancamentosPorMes() {
       <span class="mes-esquerda">
         <span>📅</span>
         <span>${tituloMes}</span>
-        <span class="mes-badge">${listaMes.length} ${listaMes.length === 1 ? "lançamento" : "lançamentos"}</span>
+        <span class="mes-badge">${alunosOrdenados.length} ${alunosOrdenados.length === 1 ? "aluno" : "alunos"} • ${listaMes.length} ${listaMes.length === 1 ? "lançamento" : "lançamentos"}</span>
       </span>
       <span class="mes-direita">
         <span class="mes-total-topo">${moeda(totalMes)}</span>
@@ -836,53 +846,78 @@ function renderizarLancamentosPorMes() {
     const conteudoMes = document.createElement("div");
     conteudoMes.className = "mes-conteudo";
 
-    const listaHtml = listaMes.map(reg => {
-      const detalhe = reg.entidade === "aula"
-        ? `${formatarData(reg.data)} às ${escapar(formatarHora(reg.hora))}`
-        : `${formatarData(reg.inicio)} até ${formatarData(reg.fim)}`;
+    const subgruposHtml = alunosOrdenados.map(grupoAluno => {
+      const itensOrdenados = grupoAluno.itens.slice().sort((a, b) => {
+        const da = corrigirData(a.dataReferencia);
+        const db = corrigirData(b.dataReferencia);
+        if (da && db && da.getTime() !== db.getTime()) {
+          return da - db;
+        }
+        return formatarHora(a.hora).localeCompare(formatarHora(b.hora));
+      });
 
-      const fnEditar = reg.entidade === "aula"
-        ? `editarAula('${reg.id}')`
-        : `editarPacote('${reg.id}')`;
+      const totalAlunoMes = itensOrdenados.reduce(
+        (acc, item) => acc + Number(item.valor || 0), 0
+      );
 
-      const isPago = reg.statusNormalizado === "pago";
-      const textoBotaoStatus = isPago ? "⏳ Pendente" : "✅ Pago";
+      const cartoesHtml = itensOrdenados.map(reg => {
+        const detalhe = reg.entidade === "aula"
+          ? `${formatarData(reg.data)} às ${escapar(formatarHora(reg.hora))}`
+          : `${formatarData(reg.inicio)} até ${formatarData(reg.fim)}`;
+
+        const fnEditar = reg.entidade === "aula"
+          ? `editarAula('${reg.id}')`
+          : `editarPacote('${reg.id}')`;
+
+        const isPago = reg.statusNormalizado === "pago";
+        const textoBotaoStatus = isPago ? "⏳ Pendente" : "✅ Pago";
+
+        return `
+          <div class="item-lista item-lancamento">
+            <div class="item-info">
+              <div class="linha-titulo-status">
+                <strong>
+                  ${reg.entidade === "aula" ? "📚" : "📦"}
+                  ${reg.tipoLabel}
+                </strong>
+                <span class="status-badge ${isPago ? "status-pago" : "status-pendente"}">
+                  ${rotuloStatus(reg.statusNormalizado)}
+                </span>
+              </div>
+              <span>${detalhe}</span>
+              ${reg.observacao ? `<span><em>Obs: ${escapar(reg.observacao)}</em></span>` : ""}
+              <span class="valor">${moeda(reg.valor)}</span>
+            </div>
+
+            <div class="item-acoes">
+              <button class="btn-status" onclick="alternarStatusLancamento('${reg.entidade}', '${reg.id}')">
+                ${textoBotaoStatus}
+              </button>
+              <button class="btn-editar" onclick="${fnEditar}">
+                ✏️ Editar
+              </button>
+              <button class="btn-excluir" onclick="excluirLancamento('${reg.entidade}', '${reg.id}')">
+                🗑️ Excluir
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
 
       return `
-        <div class="item-lista item-lancamento">
-          <div class="item-info">
-            <div class="linha-titulo-status">
-              <strong>
-                ${reg.entidade === "aula" ? "📚" : "📦"}
-                ${escapar(nomeAluno(reg.alunoId))}
-              </strong>
-              <span class="status-badge ${isPago ? "status-pago" : "status-pendente"}">
-                ${rotuloStatus(reg.statusNormalizado)}
-              </span>
-            </div>
-            <span>${reg.tipoLabel} • ${detalhe}</span>
-            ${reg.observacao ? `<span><em>Obs: ${escapar(reg.observacao)}</em></span>` : ""}
-            <span class="valor">${moeda(reg.valor)}</span>
+        <div class="aluno-subgrupo">
+          <div class="aluno-subtitulo">
+            <span>👤 ${escapar(grupoAluno.nome)}</span>
+            <span class="aluno-subtotal">${moeda(totalAlunoMes)}</span>
           </div>
-
-          <div class="item-acoes">
-            <button class="btn-status" onclick="alternarStatusLancamento('${reg.entidade}', '${reg.id}')">
-              ${textoBotaoStatus}
-            </button>
-            <button class="btn-editar" onclick="${fnEditar}">
-              ✏️ Editar
-            </button>
-            <button class="btn-excluir" onclick="excluirLancamento('${reg.entidade}', '${reg.id}')">
-              🗑️ Excluir
-            </button>
-          </div>
+          ${cartoesHtml}
         </div>
       `;
     }).join("");
 
     conteudoMes.innerHTML = `
       <div class="mes-lista-itens">
-        ${listaHtml}
+        ${subgruposHtml}
         <div class="saldo-final-mes">
           <span>💰 Total de ${tituloMes}</span>
           <strong>${moeda(totalMes)}</strong>
