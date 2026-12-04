@@ -11,9 +11,21 @@ let pacotes = [];
 let tipoLancamento = "aula";
 let relatorioAtual = null;
 
+// Controle de seleção em lote por grupo de aluno dentro do mês (chave: "YYYY-MM|alunoId")
+const gruposSelecaoAtivos = new Set();
+const itensSelecionadosChaves = new Set();
+
 /* ======================================
    FUNÇÕES GERAIS, DATAS E STATUS
 ====================================== */
+
+function chaveSelecaoItem(entidade, id) {
+  return `${entidade}:${String(id)}`;
+}
+
+function chaveGrupoAlunoMes(mesChave, alunoId) {
+  return `${mesChave}|${String(alunoId)}`;
+}
 
 function normalizarStatus(status) {
   const valor = String(status || "").trim().toLowerCase();
@@ -679,6 +691,36 @@ function cancelarEdicaoPacote() {
 document.getElementById("btnCancelarPacote")
   .addEventListener("click", cancelarEdicaoPacote);
 
+/* ======================================
+   STATUS INDIVIDUAL E EM LOTE
+====================================== */
+
+function montarPayloadStatus(entidade, item, novoStatus) {
+  return entidade === "aula"
+    ? {
+        acao: "editar",
+        entidade: "aula",
+        id: item.id,
+        alunoId: item.alunoId,
+        data: item.data,
+        hora: item.hora,
+        valor: Number(item.valor || 0),
+        status: novoStatus,
+        observacao: item.observacao || ""
+      }
+    : {
+        acao: "editar",
+        entidade: "pacote",
+        id: item.id,
+        alunoId: item.alunoId,
+        inicio: item.inicio,
+        fim: item.fim,
+        valor: Number(item.valor || 0),
+        status: novoStatus,
+        observacao: item.observacao || ""
+      };
+}
+
 async function alternarStatusLancamento(entidade, id) {
   const lista = entidade === "aula" ? aulas : pacotes;
   const item = lista.find(r => String(r.id) === String(id));
@@ -687,31 +729,7 @@ async function alternarStatusLancamento(entidade, id) {
   const novoStatus = normalizarStatus(item.status) === "pago" ? "pendente" : "pago";
 
   try {
-    const payload = entidade === "aula"
-      ? {
-          acao: "editar",
-          entidade: "aula",
-          id: item.id,
-          alunoId: item.alunoId,
-          data: item.data,
-          hora: item.hora,
-          valor: Number(item.valor || 0),
-          status: novoStatus,
-          observacao: item.observacao || ""
-        }
-      : {
-          acao: "editar",
-          entidade: "pacote",
-          id: item.id,
-          alunoId: item.alunoId,
-          inicio: item.inicio,
-          fim: item.fim,
-          valor: Number(item.valor || 0),
-          status: novoStatus,
-          observacao: item.observacao || ""
-        };
-
-    const resultado = await chamarAPI(payload);
+    const resultado = await chamarAPI(montarPayloadStatus(entidade, item, novoStatus));
     if (!resultado.sucesso) {
       throw new Error(resultado.mensagem || "Erro ao atualizar status.");
     }
@@ -723,6 +741,97 @@ async function alternarStatusLancamento(entidade, id) {
   } catch (erro) {
     console.error(erro);
     mostrarNotificacao(erro.message, "erro");
+  }
+}
+
+function alternarModoSelecaoGrupo(grupoChave) {
+  if (gruposSelecaoAtivos.has(grupoChave)) {
+    gruposSelecaoAtivos.delete(grupoChave);
+    // Remove seleções pertencentes a este grupo se desativou
+    const container = document.querySelector(`[data-grupo-selecao="${CSS.escape(grupoChave)}"]`);
+    if (container) {
+      container.querySelectorAll(".check-lancamento").forEach(chk => {
+        itensSelecionadosChaves.delete(chk.dataset.itemChave);
+      });
+    }
+  } else {
+    gruposSelecaoAtivos.add(grupoChave);
+  }
+  renderizarLancamentosPorMes();
+}
+
+function alternarSelecaoItem(itemChave) {
+  if (itensSelecionadosChaves.has(itemChave)) {
+    itensSelecionadosChaves.delete(itemChave);
+  } else {
+    itensSelecionadosChaves.add(itemChave);
+  }
+  renderizarLancamentosPorMes();
+}
+
+function selecionarTodosDoGrupo(grupoChave, marcar) {
+  const container = document.querySelector(`[data-grupo-selecao="${CSS.escape(grupoChave)}"]`);
+  if (!container) return;
+
+  container.querySelectorAll(".check-lancamento").forEach(chk => {
+    const chave = chk.dataset.itemChave;
+    if (marcar) {
+      itensSelecionadosChaves.add(chave);
+    } else {
+      itensSelecionadosChaves.delete(chave);
+    }
+  });
+  renderizarLancamentosPorMes();
+}
+
+async function aplicarStatusEmLote(grupoChave, novoStatus) {
+  const container = document.querySelector(`[data-grupo-selecao="${CSS.escape(grupoChave)}"]`);
+  if (!container) return;
+
+  const checkboxes = Array.from(container.querySelectorAll(".check-lancamento:checked"));
+  if (!checkboxes.length) {
+    mostrarNotificacao("Selecione pelo menos um lançamento.", "erro");
+    return;
+  }
+
+  const carregando = document.getElementById("carregando");
+  const rotuloAcao = novoStatus === "pago" ? "Pago" : "Pendente";
+
+  if (!confirm(`Deseja marcar ${checkboxes.length} lançamento(s) selecionado(s) como ${rotuloAcao}?`)) {
+    return;
+  }
+
+  try {
+    if (carregando) {
+      carregando.style.display = "block";
+      carregando.textContent = `🔄 Atualizando ${checkboxes.length} lançamento(s) para ${rotuloAcao}...`;
+    }
+
+    for (const chk of checkboxes) {
+      const entidade = chk.dataset.entidade;
+      const id = chk.dataset.id;
+      const lista = entidade === "aula" ? aulas : pacotes;
+      const item = lista.find(r => String(r.id) === String(id));
+      if (!item) continue;
+
+      const resultado = await chamarAPI(montarPayloadStatus(entidade, item, novoStatus));
+      if (!resultado.sucesso) {
+        throw new Error(resultado.mensagem || "Erro ao atualizar um dos lançamentos.");
+      }
+      itensSelecionadosChaves.delete(chk.dataset.itemChave);
+    }
+
+    gruposSelecaoAtivos.delete(grupoChave);
+    mostrarNotificacao(`${checkboxes.length} lançamento(s) marcado(s) como ${rotuloAcao}!`);
+    await carregarTudo();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao(erro.message, "erro");
+  } finally {
+    if (carregando) {
+      carregando.style.display = "none";
+      carregando.textContent = "🔄 Sincronizando com a planilha...";
+    }
   }
 }
 
@@ -740,6 +849,7 @@ async function excluirLancamento(entidade, id) {
       throw new Error(resultado.mensagem || "Erro ao excluir.");
     }
 
+    itensSelecionadosChaves.delete(chaveSelecaoItem(entidade, id));
     mostrarNotificacao("Lançamento excluído!");
     await carregarTudo();
   } catch (erro) {
@@ -755,6 +865,14 @@ async function excluirLancamento(entidade, id) {
 
 function renderizarLancamentosPorMes() {
   const container = document.getElementById("timelineLancamentos");
+
+  // Preserva quais meses estavam abertos antes de re-renderizar
+  const mesesAbertos = new Set(
+    Array.from(container.querySelectorAll(".mes-bloco:not(.fechado)"))
+      .map(el => el.dataset.mesChave)
+      .filter(Boolean)
+  );
+
   container.innerHTML = "";
 
   const todosRegistros = [
@@ -809,6 +927,7 @@ function renderizarLancamentosPorMes() {
       const chaveAluno = `${reg.nomeAlunoLabel}__${reg.alunoId}`;
       if (!gruposAluno[chaveAluno]) {
         gruposAluno[chaveAluno] = {
+          alunoId: reg.alunoId,
           nome: reg.nomeAlunoLabel,
           itens: []
         };
@@ -822,7 +941,9 @@ function renderizarLancamentosPorMes() {
     );
 
     const bloco = document.createElement("div");
-    bloco.className = "mes-bloco fechado";
+    const deveAbrir = mesesAbertos.has(mesChave);
+    bloco.className = deveAbrir ? "mes-bloco" : "mes-bloco fechado";
+    bloco.dataset.mesChave = mesChave;
 
     const cabecalho = document.createElement("button");
     cabecalho.type = "button";
@@ -847,6 +968,9 @@ function renderizarLancamentosPorMes() {
     conteudoMes.className = "mes-conteudo";
 
     const subgruposHtml = alunosOrdenados.map(grupoAluno => {
+      const grupoChave = chaveGrupoAlunoMes(mesChave, grupoAluno.alunoId);
+      const selecaoAtiva = gruposSelecaoAtivos.has(grupoChave);
+
       const itensOrdenados = grupoAluno.itens.slice().sort((a, b) => {
         const da = corrigirData(a.dataReferencia);
         const db = corrigirData(b.dataReferencia);
@@ -860,6 +984,9 @@ function renderizarLancamentosPorMes() {
         (acc, item) => acc + Number(item.valor || 0), 0
       );
 
+      let qtdSelecionadosGrupo = 0;
+      let valorSelecionadosGrupo = 0;
+
       const cartoesHtml = itensOrdenados.map(reg => {
         const detalhe = reg.entidade === "aula"
           ? `${formatarData(reg.data)} às ${escapar(formatarHora(reg.hora))}`
@@ -871,11 +998,29 @@ function renderizarLancamentosPorMes() {
 
         const isPago = reg.statusNormalizado === "pago";
         const textoBotaoStatus = isPago ? "⏳ Pendente" : "✅ Pago";
+        const itemChave = chaveSelecaoItem(reg.entidade, reg.id);
+        const marcado = itensSelecionadosChaves.has(itemChave);
+
+        if (selecaoAtiva && marcado) {
+          qtdSelecionadosGrupo += 1;
+          valorSelecionadosGrupo += Number(reg.valor || 0);
+        }
 
         return `
-          <div class="item-lista item-lancamento">
+          <div class="item-lista item-lancamento ${selecaoAtiva && marcado ? "item-selecionado" : ""}">
             <div class="item-info">
               <div class="linha-titulo-status">
+                ${selecaoAtiva ? `
+                  <input
+                    type="checkbox"
+                    class="check-lancamento"
+                    data-item-chave="${escapar(itemChave)}"
+                    data-entidade="${reg.entidade}"
+                    data-id="${escapar(reg.id)}"
+                    ${marcado ? "checked" : ""}
+                    onchange="alternarSelecaoItem('${escapar(itemChave)}')"
+                  >
+                ` : ""}
                 <strong>
                   ${reg.entidade === "aula" ? "📚" : "📦"}
                   ${reg.tipoLabel}
@@ -904,12 +1049,46 @@ function renderizarLancamentosPorMes() {
         `;
       }).join("");
 
+      const barraLoteHtml = selecaoAtiva ? `
+        <div class="barra-lote">
+          <div class="barra-lote-info">
+            <span><strong>${qtdSelecionadosGrupo}</strong> selecionado(s) • <strong>${moeda(valorSelecionadosGrupo)}</strong></span>
+            <div class="barra-lote-atalhos">
+              <button type="button" class="btn-link-lote" onclick="selecionarTodosDoGrupo('${escapar(grupoChave)}', true)">
+                Marcar todos
+              </button>
+              <button type="button" class="btn-link-lote" onclick="selecionarTodosDoGrupo('${escapar(grupoChave)}', false)">
+                Limpar
+              </button>
+            </div>
+          </div>
+          <div class="barra-lote-acoes">
+            <button type="button" class="btn-lote-pago" onclick="aplicarStatusEmLote('${escapar(grupoChave)}', 'pago')">
+              ✅ Marcar como Pago
+            </button>
+            <button type="button" class="btn-lote-pendente" onclick="aplicarStatusEmLote('${escapar(grupoChave)}', 'pendente')">
+              ⏳ Marcar como Pendente
+            </button>
+          </div>
+        </div>
+      ` : "";
+
       return `
-        <div class="aluno-subgrupo">
+        <div class="aluno-subgrupo" data-grupo-selecao="${escapar(grupoChave)}">
           <div class="aluno-subtitulo">
             <span>👤 ${escapar(grupoAluno.nome)}</span>
-            <span class="aluno-subtotal">${moeda(totalAlunoMes)}</span>
+            <div class="aluno-subtitulo-direita">
+              <span class="aluno-subtotal">${moeda(totalAlunoMes)}</span>
+              <button
+                type="button"
+                class="btn-selecionar-lote ${selecaoAtiva ? "ativo" : ""}"
+                onclick="alternarModoSelecaoGrupo('${escapar(grupoChave)}')"
+              >
+                ${selecaoAtiva ? "✖ Fechar seleção" : "☑️ Selecionar"}
+              </button>
+            </div>
           </div>
+          ${barraLoteHtml}
           ${cartoesHtml}
         </div>
       `;

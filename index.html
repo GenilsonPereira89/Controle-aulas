@@ -7,270 +7,262 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="app">
 
-<div class="app">
-
-  <header class="header">
-    <div class="header-titulo">
-      <div class="icone-carteira">📚</div>
-      <h1>Controle de Aulas</h1>
-    </div>
-
-    <div class="calendario-hoje">
-      <div class="icone-calendario">📅</div>
-      <div class="data-header">
-        <div id="dia-semana-hoje" class="dia-semana-hoje"></div>
-        <div id="data-hoje" class="data-hoje"></div>
-        <div id="mes-ano-hoje" class="mes-ano-hoje"></div>
+    <!-- CABEÇALHO -->
+    <header class="header">
+      <div class="header-titulo">
+        <span class="icone-carteira">📅</span>
+        <h1>Controle de Aulas</h1>
       </div>
-    </div>
-  </header>
 
-  <main class="conteudo">
+      <div class="calendario-hoje">
+        <span class="icone-calendario">📅</span>
+        <div class="data-header">
+          <div class="dia-semana-hoje" id="dia-semana-hoje"></div>
+          <div class="data-hoje" id="data-hoje"></div>
+          <div class="mes-ano-hoje" id="mes-ano-hoje"></div>
+        </div>
+      </div>
+    </header>
 
     <!-- MENU -->
     <nav class="menu">
-      <button class="menu-btn ativo" data-pagina="alunos">👥 Alunos</button>
-      <button class="menu-btn" data-pagina="lancamentos">📝 Lançamentos</button>
-      <button class="menu-btn" data-pagina="relatorios">📄 Relatórios / Demonstrativos</button>
+      <button class="menu-btn ativo" data-pagina="alunos">
+        👤 Alunos
+      </button>
+      <button class="menu-btn" data-pagina="lancamentos">
+        📝 Lançamentos
+      </button>
+      <button class="menu-btn" data-pagina="relatorios">
+        📄 Relatórios
+      </button>
     </nav>
 
-    <!-- CARREGANDO -->
-    <div id="carregando" class="carregando" style="display:none;">
-      🔄 Sincronizando com a planilha...
-    </div>
-
-    <!-- RESUMO -->
+    <!-- RESUMO (SOMENTE MÊS VIGENTE) -->
     <section class="resumo">
       <div class="card-resumo">
-        <span>👥 Alunos cadastrados</span>
+        <span>Alunos cadastrados</span>
         <strong id="totalAlunos">0</strong>
       </div>
+
       <div class="card-resumo">
-        <span>📚 Aulas no mês vigente</span>
+        <span>Aulas no mês vigente</span>
         <strong id="totalAulas">0</strong>
       </div>
+
       <div class="card-resumo">
-        <span>💰 Total no mês vigente</span>
+        <span>Faturamento do mês vigente</span>
         <strong id="totalValores">R$ 0,00</strong>
       </div>
     </section>
 
-    <!-- PÁGINA ALUNOS -->
-    <section class="pagina ativa" id="pagina-alunos">
+    <div id="carregando" class="carregando" style="display:none">
+      🔄 Sincronizando com a planilha...
+    </div>
 
-      <div class="form-container" id="boxFormAluno">
-        <div class="titulo-form">
-          <span>➕</span>
-          <h2 id="tituloAluno">Cadastrar aluno</h2>
+    <main class="conteudo">
+
+      <!-- PÁGINA ALUNOS -->
+      <section id="pagina-alunos" class="pagina ativa">
+        <div class="form-container">
+          <div class="titulo-form">
+            <span>👤</span>
+            <h2 id="tituloAluno">Cadastrar aluno</h2>
+          </div>
+
+          <form id="formAluno">
+            <input type="hidden" id="alunoId">
+
+            <div class="form-group">
+              <label for="nomeAluno">Nome do aluno</label>
+              <input type="text" id="nomeAluno" placeholder="Ex: João Silva" required>
+            </div>
+
+            <div class="botoes-edicao">
+              <button type="submit" id="btnSalvarAluno" class="btn-adicionar">
+                💾 Salvar aluno
+              </button>
+              <button type="button" id="btnCancelarAluno" class="btn-cancelar" hidden>
+                Cancelar
+              </button>
+            </div>
+          </form>
         </div>
 
-        <form id="formAluno">
-          <input type="hidden" id="alunoId">
+        <div class="lista-container">
+          <h2>Alunos cadastrados</h2>
+          <div id="listaAlunos"></div>
+        </div>
+      </section>
 
-          <div class="form-group">
-            <label for="nomeAluno">👤 Nome do aluno</label>
-            <input type="text" id="nomeAluno"
-              placeholder="Digite o nome completo" required>
+      <!-- PÁGINA LANÇAMENTOS -->
+      <section id="pagina-lancamentos" class="pagina">
+        <div class="form-container" id="boxFormLancamento">
+          <div class="titulo-form">
+            <span>📝</span>
+            <h2 id="tituloLancamento">Novo lançamento</h2>
           </div>
 
-          <div class="botoes-edicao">
-            <button type="submit" class="btn-adicionar" id="btnSalvarAluno">
-              💾 Salvar aluno
+          <div class="tipo-lancamento">
+            <button type="button" class="tipo-btn ativo" data-tipo="aula">
+              📚 Aula avulsa
             </button>
-            <button type="button" class="btn-cancelar"
-              id="btnCancelarAluno" hidden>
-              ❌ Cancelar
+            <button type="button" class="tipo-btn" data-tipo="pacote">
+              📦 Pacote
             </button>
           </div>
-        </form>
-      </div>
 
-      <div class="lista-container">
-        <h2>👥 Alunos cadastrados</h2>
-        <div id="listaAlunos"></div>
-      </div>
+          <!-- AULA AVULSA -->
+          <form id="formAula">
+            <input type="hidden" id="aulaId">
 
-    </section>
+            <div class="form-group">
+              <label for="alunoAula">Aluno</label>
+              <select id="alunoAula" required>
+                <option value="">Selecione o aluno</option>
+              </select>
+            </div>
 
-    <!-- PÁGINA LANÇAMENTOS -->
-    <section class="pagina" id="pagina-lancamentos">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="dataAula">Data</label>
+                <input type="date" id="dataAula" required>
+              </div>
 
-      <div class="form-container" id="boxFormLancamento">
+              <div class="form-group">
+                <label for="horaAula">Horário</label>
+                <input type="time" id="horaAula" required>
+              </div>
 
-        <div class="titulo-form">
-          <span>➕</span>
-          <h2 id="tituloLancamento">Novo lançamento</h2>
+              <div class="form-group">
+                <label for="valorAula">Valor (R$)</label>
+                <input type="number" id="valorAula" step="0.01" min="0" placeholder="0,00" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="statusAula">Status</label>
+              <select id="statusAula">
+                <option value="pendente">⏳ Pendente</option>
+                <option value="pago">✅ Pago</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="obsAula">Observação (opcional)</label>
+              <textarea id="obsAula" placeholder="Ex: Aula experimental, reforço, treino..."></textarea>
+            </div>
+
+            <div class="botoes-edicao">
+              <button type="submit" id="btnSalvarAula" class="btn-adicionar">
+                💾 Salvar aula
+              </button>
+              <button type="button" id="btnCancelarAula" class="btn-cancelar" hidden>
+                Cancelar
+              </button>
+            </div>
+          </form>
+
+          <!-- PACOTE -->
+          <form id="formPacote" hidden>
+            <input type="hidden" id="pacoteId">
+
+            <div class="form-group">
+              <label for="alunoPacote">Aluno</label>
+              <select id="alunoPacote" required>
+                <option value="">Selecione o aluno</option>
+              </select>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group">
+                <label for="inicioPacote">Data inicial</label>
+                <input type="date" id="inicioPacote" required>
+              </div>
+
+              <div class="form-group">
+                <label for="fimPacote">Data final</label>
+                <input type="date" id="fimPacote" required>
+              </div>
+
+              <div class="form-group">
+                <label for="valorPacote">Valor do pacote (R$)</label>
+                <input type="number" id="valorPacote" step="0.01" min="0" placeholder="0,00" required>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="statusPacote">Status</label>
+              <select id="statusPacote">
+                <option value="pendente">⏳ Pendente</option>
+                <option value="pago">✅ Pago</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label for="obsPacote">Observação (opcional)</label>
+              <textarea id="obsPacote" placeholder="Ex: Pacote mensal com 8 aulas..."></textarea>
+            </div>
+
+            <div class="botoes-edicao">
+              <button type="submit" id="btnSalvarPacote" class="btn-adicionar">
+                💾 Salvar pacote
+              </button>
+              <button type="button" id="btnCancelarPacote" class="btn-cancelar" hidden>
+                Cancelar
+              </button>
+            </div>
+          </form>
         </div>
 
-        <div class="tipo-lancamento" id="seletorTipoLancamento">
-          <button type="button" class="tipo-btn ativo" data-tipo="aula">
-            📚 Aula avulsa
-          </button>
-          <button type="button" class="tipo-btn" data-tipo="pacote">
-            📦 Pacote
-          </button>
-        </div>
-
-        <!-- AULA AVULSA -->
-        <form id="formAula">
-          <input type="hidden" id="aulaId">
-
-          <div class="form-group">
-            <label for="alunoAula">👤 Aluno</label>
-            <select id="alunoAula" required>
-              <option value="">Selecione o aluno</option>
-            </select>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="dataAula">📅 Data da aula</label>
-              <input type="date" id="dataAula" required>
-            </div>
-
-            <div class="form-group">
-              <label for="horaAula">🕒 Horário</label>
-              <input type="time" id="horaAula" required>
-            </div>
-
-            <div class="form-group">
-              <label for="valorAula">💰 Valor (R$)</label>
-              <input type="number" id="valorAula" min="0"
-                step="0.01" placeholder="0,00" required>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="statusAula">💳 Status do pagamento</label>
-            <select id="statusAula">
-              <option value="pendente">⏳ Pendente</option>
-              <option value="pago">✅ Pago</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="obsAula">📝 Observação</label>
-            <textarea id="obsAula"
-              placeholder="Ex: Aula de matemática, revisão..."></textarea>
-          </div>
-
-          <div class="botoes-edicao">
-            <button type="submit" class="btn-adicionar" id="btnSalvarAula">
-              💾 Salvar aula
-            </button>
-            <button type="button" class="btn-cancelar" id="btnCancelarAula" hidden>
-              ❌ Cancelar
-            </button>
-          </div>
-        </form>
-
-        <!-- PACOTE -->
-        <form id="formPacote" hidden>
-          <input type="hidden" id="pacoteId">
-
-          <div class="form-group">
-            <label for="alunoPacote">👤 Aluno</label>
-            <select id="alunoPacote" required>
-              <option value="">Selecione o aluno</option>
-            </select>
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label for="inicioPacote">📅 Período inicial</label>
-              <input type="date" id="inicioPacote" required>
-            </div>
-
-            <div class="form-group">
-              <label for="fimPacote">📅 Período final</label>
-              <input type="date" id="fimPacote" required>
-            </div>
-
-            <div class="form-group">
-              <label for="valorPacote">💰 Valor do pacote</label>
-              <input type="number" id="valorPacote" min="0"
-                step="0.01" placeholder="0,00" required>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label for="statusPacote">💳 Status do pagamento</label>
-            <select id="statusPacote">
-              <option value="pendente">⏳ Pendente</option>
-              <option value="pago">✅ Pago</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label for="obsPacote">📝 Observação</label>
-            <textarea id="obsPacote"
-              placeholder="Ex: Pacote mensal de aulas..."></textarea>
-          </div>
-
-          <div class="botoes-edicao">
-            <button type="submit" class="btn-adicionar" id="btnSalvarPacote">
-              💾 Salvar pacote
-            </button>
-            <button type="button" class="btn-cancelar" id="btnCancelarPacote" hidden>
-              ❌ Cancelar
-            </button>
-          </div>
-        </form>
-
-      </div>
-
-      <!-- LANÇAMENTOS AGRUPADOS POR MÊS/ANO -->
-      <section class="lancamentos-area">
+        <!-- LINHA DO TEMPO MENSAL -->
         <div id="timelineLancamentos"></div>
       </section>
 
-    </section>
+      <!-- PÁGINA RELATÓRIOS -->
+      <section id="pagina-relatorios" class="pagina">
+        <div class="form-container">
+          <div class="titulo-form">
+            <span>📄</span>
+            <h2>Gerar relatório</h2>
+          </div>
 
-    <!-- PÁGINA RELATÓRIOS -->
-    <section class="pagina" id="pagina-relatorios">
+          <form id="formRelatorio">
+            <div class="form-group">
+              <label for="alunoRelatorio">Aluno</label>
+              <select id="alunoRelatorio" required>
+                <option value="">Selecione o aluno</option>
+              </select>
+            </div>
 
-      <div class="form-container">
-        <div class="titulo-form">
-          <span>📄</span>
-          <h2>Relatórios e Demonstrativos</h2>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="inicioRelatorio">Data inicial</label>
+                <input type="date" id="inicioRelatorio" required>
+              </div>
+
+              <div class="form-group">
+                <label for="fimRelatorio">Data final</label>
+                <input type="date" id="fimRelatorio" required>
+              </div>
+
+              <div class="form-group">
+                <label>&nbsp;</label>
+                <button type="submit" class="btn-adicionar">
+                  📊 Gerar relatório
+                </button>
+              </div>
+            </div>
+          </form>
         </div>
 
-        <form id="formRelatorio">
+        <div id="resultadoRelatorio"></div>
+      </section>
 
-          <div class="form-group">
-            <label for="alunoRelatorio">👤 Selecione o aluno</label>
-            <select id="alunoRelatorio" required>
-              <option value="">Selecione o aluno</option>
-            </select>
-          </div>
+    </main>
+  </div>
 
-          <div class="form-row">
-            <div class="form-group">
-              <label for="inicioRelatorio">📅 Data inicial</label>
-              <input type="date" id="inicioRelatorio" required>
-            </div>
-
-            <div class="form-group">
-              <label for="fimRelatorio">📅 Data final</label>
-              <input type="date" id="fimRelatorio" required>
-            </div>
-          </div>
-
-          <button type="submit" class="btn-adicionar">
-            🔎 Consultar período
-          </button>
-
-        </form>
-      </div>
-
-      <div id="resultadoRelatorio"></div>
-
-    </section>
-
-  </main>
-</div>
-
-<script src="script.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>
