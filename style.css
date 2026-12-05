@@ -43,10 +43,10 @@ body {
 }
 
 .icone-logo-topo {
-  width: 200px !important;
-  height: 200px !important;
-  max-width: 200px !important;
-  max-height: 200px !important;
+  width: 300px !important;
+  height: 300px !important;
+  max-width: 300px !important;
+  max-height: 300px !important;
   border-radius: 6px;
   object-fit: contain;
   flex-shrink: 0;
