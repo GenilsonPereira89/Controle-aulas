@@ -763,6 +763,51 @@ button {
   margin-bottom: 20px;
 }
 
+/* MODAL DE EXCLUSÃO */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 2000;
+}
+
+.modal-caixa {
+  background: white;
+  border-radius: 12px;
+  padding: 22px;
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+}
+
+.modal-caixa h3 {
+  color: #25344a;
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+.modal-caixa p {
+  color: #555;
+  font-size: 14px;
+  line-height: 1.5;
+  margin-bottom: 18px;
+}
+
+.modal-acoes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-acoes button {
+  width: 100%;
+  text-align: center;
+}
+
 /* RESPONSIVIDADE */
 @media (max-width: 700px) {
   .app { padding: 12px; }
