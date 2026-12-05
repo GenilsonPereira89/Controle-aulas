@@ -351,37 +351,94 @@ function cancelarEdicaoAluno() {
 document.getElementById("btnCancelarAluno")
   .addEventListener("click", cancelarEdicaoAluno);
 
+function perguntarExclusaoAluno(nome, totalVinculados) {
+  return new Promise(resolve => {
+    const overlay = document.createElement("div");
+    overlay.className = "modal-overlay";
+    overlay.innerHTML = `
+      <div class="modal-caixa">
+        <h3>Excluir ${escapar(nome)}?</h3>
+        <p>Este aluno possui <strong>${totalVinculados} lançamento(s)</strong> vinculado(s). Como deseja prosseguir?</p>
+        <div class="modal-acoes">
+          <button type="button" class="btn-excluir" id="btnModalApagarTudo">
+            🗑️ Apagar tudo (aluno + aulas/pacotes)
+          </button>
+          <button type="button" class="btn-editar" id="btnModalManterAulas">
+            📂 Excluir só o aluno e manter aulas
+          </button>
+          <button type="button" class="btn-cancelar" id="btnModalCancelar">
+            ✖ Cancelar
+          </button>
+        </div>
+      </div>
+    `;
+
+    const fechar = (escolha) => {
+      overlay.remove();
+      resolve(escolha);
+    };
+
+    overlay.querySelector("#btnModalApagarTudo").addEventListener("click", () => fechar("tudo"));
+    overlay.querySelector("#btnModalManterAulas").addEventListener("click", () => fechar("manter"));
+    overlay.querySelector("#btnModalCancelar").addEventListener("click", () => fechar("cancelar"));
+
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) fechar("cancelar");
+    });
+
+    document.body.appendChild(overlay);
+  });
+}
+
 async function excluirAluno(id) {
+  const aluno = alunos.find(a => String(a.id) === String(id));
+  const nome = aluno ? aluno.nome : "este aluno";
+
   const aulasDoAluno = aulas.filter(a => String(a.alunoId) === String(id));
   const pacotesDoAluno = pacotes.filter(p => String(p.alunoId) === String(id));
   const totalVinculados = aulasDoAluno.length + pacotesDoAluno.length;
 
-  const mensagemConfirmacao = totalVinculados > 0
-    ? `Este aluno possui ${totalVinculados} lançamento(s) vinculado(s). Ao excluir o aluno, esses lançamentos também serão apagados da planilha. Deseja continuar?`
-    : "Deseja realmente excluir este aluno?";
+  let apagarLancamentos = false;
 
-  if (!confirm(mensagemConfirmacao)) return;
+  if (totalVinculados > 0) {
+    const escolha = await perguntarExclusaoAluno(nome, totalVinculados);
+    if (escolha === "cancelar") return;
+    apagarLancamentos = (escolha === "tudo");
+  } else {
+    if (!confirm(`Deseja realmente excluir ${nome}?`)) return;
+  }
+
+  const carregando = document.getElementById("carregando");
 
   try {
-    for (const aula of aulasDoAluno) {
-      const resAula = await chamarAPI({
-        acao: "excluir",
-        entidade: "aula",
-        id: aula.id
-      });
-      if (!resAula.sucesso) {
-        throw new Error(resAula.mensagem || "Erro ao excluir aula vinculada.");
-      }
+    if (carregando) {
+      carregando.style.display = "block";
+      carregando.textContent = "🔄 Excluindo registros na planilha...";
     }
 
-    for (const pacote of pacotesDoAluno) {
-      const resPacote = await chamarAPI({
-        acao: "excluir",
-        entidade: "pacote",
-        id: pacote.id
-      });
-      if (!resPacote.sucesso) {
-        throw new Error(resPacote.mensagem || "Erro ao excluir pacote vinculado.");
+    if (apagarLancamentos) {
+      for (const aula of aulasDoAluno) {
+        const resAula = await chamarAPI({
+          acao: "excluir",
+          entidade: "aula",
+          id: aula.id
+        });
+        if (!resAula.sucesso) {
+          throw new Error(resAula.mensagem || "Erro ao excluir aula vinculada.");
+        }
+        itensSelecionadosChaves.delete(chaveSelecaoItem("aula", aula.id));
+      }
+
+      for (const pacote of pacotesDoAluno) {
+        const resPacote = await chamarAPI({
+          acao: "excluir",
+          entidade: "pacote",
+          id: pacote.id
+        });
+        if (!resPacote.sucesso) {
+          throw new Error(resPacote.mensagem || "Erro ao excluir pacote vinculado.");
+        }
+        itensSelecionadosChaves.delete(chaveSelecaoItem("pacote", pacote.id));
       }
     }
 
@@ -395,11 +452,20 @@ async function excluirAluno(id) {
       throw new Error(resultado.mensagem || "Erro ao excluir aluno.");
     }
 
-    mostrarNotificacao("Aluno e lançamentos vinculados excluídos!");
+    mostrarNotificacao(
+      apagarLancamentos
+        ? "Aluno e lançamentos vinculados excluídos!"
+        : "Aluno excluído e lançamentos mantidos!"
+    );
     await carregarTudo();
   } catch (erro) {
     console.error(erro);
     mostrarNotificacao(erro.message, "erro");
+  } finally {
+    if (carregando) {
+      carregando.style.display = "none";
+      carregando.textContent = "🔄 Sincronizando com a planilha...";
+    }
   }
 }
 
@@ -747,7 +813,6 @@ async function alternarStatusLancamento(entidade, id) {
 function alternarModoSelecaoGrupo(grupoChave) {
   if (gruposSelecaoAtivos.has(grupoChave)) {
     gruposSelecaoAtivos.delete(grupoChave);
-    // Remove seleções pertencentes a este grupo se desativou
     const container = document.querySelector(`[data-grupo-selecao="${CSS.escape(grupoChave)}"]`);
     if (container) {
       container.querySelectorAll(".check-lancamento").forEach(chk => {
@@ -855,6 +920,67 @@ async function excluirLancamento(entidade, id) {
   } catch (erro) {
     console.error(erro);
     mostrarNotificacao(erro.message, "erro");
+  }
+}
+
+async function excluirMesInteiro(mesChave, tituloMes) {
+  const aulasDoMes = aulas.filter(a => (chaveMes(a.data) || "sem-data") === mesChave);
+  const pacotesDoMes = pacotes.filter(p => (chaveMes(p.inicio) || "sem-data") === mesChave);
+  const totalItens = aulasDoMes.length + pacotesDoMes.length;
+
+  if (!totalItens) {
+    mostrarNotificacao("Não há lançamentos neste mês para excluir.", "erro");
+    return;
+  }
+
+  const confirmado = confirm(
+    `ATENÇÃO: Deseja excluir TODOS os ${totalItens} lançamento(s) de ${tituloMes}?\n` +
+    `Essa ação removerá os registros da planilha e não poderá ser desfeita.`
+  );
+  if (!confirmado) return;
+
+  const carregando = document.getElementById("carregando");
+
+  try {
+    if (carregando) {
+      carregando.style.display = "block";
+      carregando.textContent = `🔄 Excluindo ${totalItens} lançamento(s) de ${tituloMes}...`;
+    }
+
+    for (const aula of aulasDoMes) {
+      const resAula = await chamarAPI({
+        acao: "excluir",
+        entidade: "aula",
+        id: aula.id
+      });
+      if (!resAula.sucesso) {
+        throw new Error(resAula.mensagem || "Erro ao excluir aula do mês.");
+      }
+      itensSelecionadosChaves.delete(chaveSelecaoItem("aula", aula.id));
+    }
+
+    for (const pacote of pacotesDoMes) {
+      const resPacote = await chamarAPI({
+        acao: "excluir",
+        entidade: "pacote",
+        id: pacote.id
+      });
+      if (!resPacote.sucesso) {
+        throw new Error(resPacote.mensagem || "Erro ao excluir pacote do mês.");
+      }
+      itensSelecionadosChaves.delete(chaveSelecaoItem("pacote", pacote.id));
+    }
+
+    mostrarNotificacao(`Todos os lançamentos de ${tituloMes} foram excluídos!`);
+    await carregarTudo();
+  } catch (erro) {
+    console.error(erro);
+    mostrarNotificacao(erro.message, "erro");
+  } finally {
+    if (carregando) {
+      carregando.style.display = "none";
+      carregando.textContent = "🔄 Sincronizando com a planilha...";
+    }
   }
 }
 
@@ -1101,6 +1227,15 @@ function renderizarLancamentosPorMes() {
           <span>💰 Total de ${tituloMes}</span>
           <strong>${moeda(totalMes)}</strong>
         </div>
+        <div style="margin-top: 14px; display: flex; justify-content: flex-end;">
+          <button
+            type="button"
+            class="btn-excluir"
+            onclick="excluirMesInteiro('${escapar(mesChave)}', '${escapar(tituloMes)}')"
+          >
+            🗑️ Excluir mês todo (${listaMes.length})
+          </button>
+        </div>
       </div>
     `;
 
@@ -1195,41 +1330,47 @@ function gerarRelatorio(alunoId, inicio, fim) {
   let linhas = "";
 
   if (aulasPeriodo.length) {
-    linhas += aulasPeriodo.map(aula => `
-      <tr>
-        <td>${formatarData(aula.data)}</td>
-        <td>${escapar(formatarHora(aula.hora))}</td>
-        <td>Aula avulsa</td>
-        <td>${rotuloStatus(aula.status)}</td>
-        <td>${moeda(aula.valor)}</td>
-      </tr>
-      ${aula.observacao ? `
+    linhas += aulasPeriodo.map(aula => {
+      const dataFormatada = formatarData(aula.data);
+      return `
         <tr>
-          <td colspan="5">
-            <small><strong>Observação:</strong> ${escapar(aula.observacao)}</small>
-          </td>
+          <td>${dataFormatada}</td>
+          <td>${escapar(formatarHora(aula.hora))}</td>
+          <td>Aula avulsa</td>
+          <td>${rotuloStatus(aula.status)}</td>
+          <td>${moeda(aula.valor)}</td>
         </tr>
-      ` : ""}
-    `).join("");
+        ${aula.observacao ? `
+          <tr>
+            <td colspan="5">
+              <small><strong>Observação aula ${dataFormatada}:</strong> ${escapar(aula.observacao)}</small>
+            </td>
+          </tr>
+        ` : ""}
+      `;
+    }).join("");
   }
 
   if (pacotesPeriodo.length) {
-    linhas += pacotesPeriodo.map(pacote => `
-      <tr>
-        <td>${formatarData(pacote.inicio)} a ${formatarData(pacote.fim)}</td>
-        <td>—</td>
-        <td>Pacote</td>
-        <td>${rotuloStatus(pacote.status)}</td>
-        <td>${moeda(pacote.valor)}</td>
-      </tr>
-      ${pacote.observacao ? `
+    linhas += pacotesPeriodo.map(pacote => {
+      const periodoFormatado = `${formatarData(pacote.inicio)} a ${formatarData(pacote.fim)}`;
+      return `
         <tr>
-          <td colspan="5">
-            <small><strong>Observação:</strong> ${escapar(pacote.observacao)}</small>
-          </td>
+          <td>${periodoFormatado}</td>
+          <td>—</td>
+          <td>Pacote</td>
+          <td>${rotuloStatus(pacote.status)}</td>
+          <td>${moeda(pacote.valor)}</td>
         </tr>
-      ` : ""}
-    `).join("");
+        ${pacote.observacao ? `
+          <tr>
+            <td colspan="5">
+              <small><strong>Observação pacote ${periodoFormatado}:</strong> ${escapar(pacote.observacao)}</small>
+            </td>
+          </tr>
+        ` : ""}
+      `;
+    }).join("");
   }
 
   if (!linhas) {
